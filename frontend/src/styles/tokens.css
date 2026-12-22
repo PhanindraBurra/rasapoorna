@@ -1,0 +1,50 @@
+:root {
+  /* Brand Palette — Warm Saffron & Deep Forest Espresso */
+  --brand-primary: #b85d19;
+  --brand-primary-hover: #9c4c12;
+  --brand-primary-soft: #fdf2e9;
+  --brand-primary-border: #f3d2b6;
+  --brand-dark: #1f2421;
+  --brand-dark-elevated: #2a312d;
+  --brand-gold: #d99b26;
+
+  /* Neutrals */
+  --bg-app: #f7f5f1;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1eee8;
+  --border-color: #e4dfd6;
+  --border-strong: #cfc8bb;
+  --text-primary: #1c1b19;
+  --text-secondary: #5c5750;
+  --text-muted: #888278;
+
+  /* Semantic Status */
+  --success-bg: #e9f6ef;
+  --success-text: #166534;
+  --success-border: #b7e3c9;
+  --danger-bg: #fef0ee;
+  --danger-text: #a1261a;
+  --danger-border: #f5c3bc;
+  --warning-bg: #fef8e7;
+  --warning-text: #925c07;
+  --warning-border: #f3dda2;
+  --info-bg: #eef4fc;
+  --info-text: #1d4e89;
+  --info-border: #c1d7f4;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.05);
+  --shadow-md: 0 6px 20px rgba(28, 27, 25, 0.07);
+  --shadow-lg: 0 18px 48px rgba(28, 27, 25, 0.14);
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
+}

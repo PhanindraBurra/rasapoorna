@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Users,
+  LogOut,
+  Menu,
+  X,
+  Store,
+  Receipt,
+  Package,
+  ChefHat,
+  Truck,
+  BookOpen,
+  FileSpreadsheet,
+  Building2,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { getInitials } from '../utils/validation';
+
+export default function AppLayout({ title, children }) {
+  const { user, logout, hasPermission } = useAuth();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const canManageUsers = hasPermission('users:view');
+  const canUsePos = hasPermission('pos:billing') || hasPermission('pos:view_all_branches');
+  const canUseCatering = hasPermission('catering:view');
+  const canUseAccounting = hasPermission('accounting:view');
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <div className="app-shell">
+      <div
+        className={`sidebar-overlay ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-brand">
+          <div className="brand-mark brand-mark-sm">R</div>
+          <div>
+            <div className="sidebar-brand-name">RasaPOS Cloud</div>
+            <div className="sidebar-brand-sub">Rasapoorna Foods</div>
+          </div>
+          <button
+            type="button"
+            className="btn-ghost"
+            style={{ marginLeft: 'auto', display: sidebarOpen ? 'flex' : 'none', color: '#fff', padding: 4 }}
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="sidebar-nav">
+          <div className="sidebar-section-label">Core</div>
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <LayoutDashboard size={18} />
+            <span>Dashboard</span>
+          </NavLink>
+
+          {canManageUsers && (
+            <NavLink
+              to="/users"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <Users size={18} />
+              <span>User Management</span>
+            </NavLink>
+          )}
+
+          <div className="sidebar-section-label" style={{ marginTop: 10 }}>
+            Operations
+          </div>
+          {canUsePos && (
+            <NavLink
+              to="/pos"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <Receipt size={18} />
+              <span>POS Billing</span>
+            </NavLink>
+          )}
+          {canUseCatering && (
+            <NavLink
+              to="/catering"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <UtensilsCrossed size={18} />
+              <span>Catering</span>
+            </NavLink>
+          )}
+          {canUseAccounting && (
+            <NavLink
+              to="/accounting"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <BookOpen size={18} />
+              <span>Accounting</span>
+            </NavLink>
+          )}
+          {canManageUsers && (
+            <>
+              <div className="sidebar-section-label" style={{ marginTop: 10 }}>
+                Upcoming Modules
+              </div>
+              <div className="nav-item nav-item-disabled">
+                <Package size={18} />
+                <span>Inventory</span>
+              </div>
+              <div className="nav-item nav-item-disabled">
+                <ChefHat size={18} />
+                <span>Production Kitchen</span>
+              </div>
+              <div className="nav-item nav-item-disabled">
+                <Truck size={18} />
+                <span>Stock Transfers</span>
+              </div>
+              <div className="nav-item nav-item-disabled">
+                <FileSpreadsheet size={18} />
+                <span>GST Reports</span>
+              </div>
+            </>
+          )}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-user">
+            <div className="user-avatar user-avatar-dark">{getInitials(user?.fullName)}</div>
+            <div className="sidebar-user-meta">
+              <div className="sidebar-user-name">{user?.fullName}</div>
+              <div className="sidebar-user-role">{user?.roleDisplayName || user?.role}</div>
+            </div>
+          </div>
+          <button type="button" className="sidebar-logout" onClick={handleLogout}>
+            <LogOut size={16} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
+            <h1 className="topbar-title">{title}</h1>
+          </div>
+
+          <div className="topbar-right">
+            {user?.branchName ? (
+              <span className="badge badge-neutral">
+                <Store size={13} />
+                {user.branchName}
+                {user.posCounterName ? ` · ${user.posCounterName}` : ''}
+              </span>
+            ) : (
+              <span className="badge badge-brand">
+                <Building2 size={13} />
+                All Branches
+              </span>
+            )}
+          </div>
+        </header>
+
+        <main className="page-content">{children}</main>
+      </div>
+    </div>
+  );
+}
