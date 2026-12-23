@@ -629,6 +629,61 @@ async function postStockAdjustmentJournal(client, { adjustment, totalCostImpact,
   });
 }
 
+/**
+ * Posts a configurable Production Batch valuation transfer journal entry:
+ *   Dr Finished Goods Inventory (1201)
+ *   Cr Raw Material Inventory   (1202)
+ *   Cr Production Overhead Applied (5095) [only if capitaliseOverheads enabled]
+ */
+async function postProductionJournal(client, { batch, capitaliseOverheads = false, userId }) {
+  const matCost = roundMoney(batch.actual_material_cost || 0);
+  const extraCost = capitaliseOverheads
+    ? roundMoney(Number(batch.labour_cost || 0) + Number(batch.overhead_cost || 0))
+    : 0;
+  const totalDebit = roundMoney(matCost + extraCost);
+  if (totalDebit <= 0) return null;
+
+  const fgAccId = await getAccountIdByCode(client, '1201');
+  const rmAccId = await getAccountIdByCode(client, '1202');
+
+  const lines = [
+    {
+      accountId: fgAccId,
+      branchId: batch.branch_id,
+      debit: totalDebit,
+      description: `Finished goods output - ${batch.batch_number}`,
+    },
+  ];
+  if (matCost > 0) {
+    lines.push({
+      accountId: rmAccId,
+      branchId: batch.branch_id,
+      credit: matCost,
+      description: `Raw materials consumed - ${batch.batch_number}`,
+    });
+  }
+  if (extraCost > 0) {
+    const ohAccId = await getAccountIdByCode(client, '5095');
+    lines.push({
+      accountId: ohAccId,
+      branchId: batch.branch_id,
+      credit: extraCost,
+      description: `Labour & overhead applied - ${batch.batch_number}`,
+    });
+  }
+
+  return postJournalEntry(client, {
+    entryDate: formatDateYMD(batch.mfg_date || new Date()),
+    referenceNumber: batch.batch_number,
+    description: `Production Batch ${batch.batch_number}`,
+    sourceType: 'PRODUCTION_BATCH',
+    sourceId: batch.id,
+    branchId: batch.branch_id,
+    lines,
+    userId,
+  });
+}
+
 module.exports = {
   getAccountIdByCode,
   getPaymentAssetCode,
@@ -643,4 +698,5 @@ module.exports = {
   postPurchaseJournal,
   postOpeningStockJournal,
   postStockAdjustmentJournal,
+  postProductionJournal,
 };

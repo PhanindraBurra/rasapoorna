@@ -18,6 +18,7 @@ const accountingRoutes = require('./modules/accounting/accounting.routes');
 const { itemsRouter, suppliersRouter, companyRouter, vehiclesRouter } = require('./modules/masters/masters.routes');
 const inventoryRoutes = require('./modules/inventory/inventory.routes');
 const purchasesRoutes = require('./modules/purchases/purchases.routes');
+const { recipesRouter, productionRouter } = require('./modules/production/production.routes');
 
 const app = express();
 
@@ -89,6 +90,8 @@ app.use('/api/company-profile', companyRouter);
 app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/purchases', purchasesRoutes);
+app.use('/api/recipes', recipesRouter);
+app.use('/api/production', productionRouter);
 
 // 404 & centralized error handler
 app.use(notFoundHandler);
