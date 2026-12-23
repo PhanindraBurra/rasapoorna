@@ -16,14 +16,18 @@ import {
   FileSpreadsheet,
   Building2,
   UtensilsCrossed,
+  Search,
+  Calendar,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/validation';
+import '../styles/dashboard-bi.css';
 
 export default function AppLayout({ title, children }) {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState('');
 
   const canManageUsers = hasPermission('users:view');
   const canUsePos = hasPermission('pos:billing') || hasPermission('pos:view_all_branches');
@@ -173,6 +177,10 @@ export default function AppLayout({ title, children }) {
         </nav>
 
         <div className="sidebar-footer">
+          <div className="sidebar-promo">
+            <strong>Smart Business, Better Tomorrow</strong>
+            <span>RasaPOS Cloud · v2.0</span>
+          </div>
           <div className="sidebar-user">
             <div className="user-avatar user-avatar-dark">{getInitials(user?.fullName)}</div>
             <div className="sidebar-user-meta">
@@ -201,6 +209,27 @@ export default function AppLayout({ title, children }) {
             <h1 className="topbar-title">{title}</h1>
           </div>
 
+          <form
+            className="topbar-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (quickSearch.trim()) {
+                navigate('/pos');
+                setQuickSearch('');
+              }
+            }}
+          >
+            <Search size={15} />
+            <input
+              type="text"
+              className="topbar-search-input"
+              placeholder="Search invoices, items, customers…"
+              value={quickSearch}
+              onChange={(e) => setQuickSearch(e.target.value)}
+            />
+            <span className="topbar-kbd">Ctrl+K</span>
+          </form>
+
           <div className="topbar-right">
             {user?.branchName ? (
               <span className="badge badge-neutral">
@@ -214,6 +243,10 @@ export default function AppLayout({ title, children }) {
                 All Branches
               </span>
             )}
+            <span className="badge badge-neutral" style={{ display: 'inline-flex' }}>
+              <Calendar size={12} />
+              {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </span>
           </div>
         </header>
 

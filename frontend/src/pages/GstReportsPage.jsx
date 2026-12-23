@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
 import ToastContainer from '../components/Toast';
+import { DoughnutChart, HorizontalBarChart, CHART_PALETTE } from '../components/AnalyticsCharts';
 import { gstService, buildQs } from '../services/gstService';
 import { accountingService } from '../services/accountingService';
 import { inventoryService } from '../services/inventoryService';
@@ -216,22 +217,30 @@ export default function GstReportsPage() {
             </div>
           </div>
 
-          {dash.monthlyTrend.length > 0 && (
+          <div className="split-2">
             <div className="card card-body">
-              <strong style={{ display: 'block', marginBottom: 10 }}><BarChart3 size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Monthly Taxable Sales &amp; GST Trend</strong>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {dash.monthlyTrend.map((m) => (
-                  <div key={m.month} style={{ display: 'grid', gridTemplateColumns: '80px 1fr 180px', gap: 10, alignItems: 'center', fontSize: '0.84rem' }}>
-                    <strong>{m.month}</strong>
-                    <div style={{ background: 'var(--bg-subtle)', borderRadius: 6, height: 18, overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.max(4, (m.taxableSales / maxMonthVal) * 100)}%`, height: '100%', background: 'var(--brand)', borderRadius: 6 }} />
-                    </div>
-                    <span className="text-right">{formatMoney(m.taxableSales)} · GST {formatMoney(m.totalGst)}</span>
-                  </div>
-                ))}
-              </div>
+              <strong style={{ display: 'block', marginBottom: 12 }}>CGST vs SGST vs IGST Breakdown</strong>
+              <DoughnutChart
+                segments={[
+                  { label: 'CGST', value: dash.summary.cgstCollected, color: CHART_PALETTE.blue },
+                  { label: 'SGST', value: dash.summary.sgstCollected, color: CHART_PALETTE.teal },
+                  { label: 'IGST', value: dash.summary.igstCollected, color: CHART_PALETTE.purple },
+                ].filter((s) => s.value > 0)}
+                totalLabel="GST Output"
+                emptyText="No GST collected in this period."
+              />
             </div>
-          )}
+            <div className="card card-body">
+              <strong style={{ display: 'block', marginBottom: 12 }}><BarChart3 size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Monthly Taxable Sales Trend</strong>
+              <HorizontalBarChart
+                rows={dash.monthlyTrend.map((m) => ({ branchName: m.month, sales: m.taxableSales }))}
+                labelKey="branchName"
+                valueKey="sales"
+                color={CHART_PALETTE.blue}
+                emptyText="No monthly GST trend data yet."
+              />
+            </div>
+          </div>
         </div>
       )}
 
