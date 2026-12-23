@@ -15,6 +15,9 @@ const customersRoutes = require('./modules/customers/customers.routes');
 const posRoutes = require('./modules/pos/pos.routes');
 const cateringRoutes = require('./modules/catering/catering.routes');
 const accountingRoutes = require('./modules/accounting/accounting.routes');
+const { itemsRouter, suppliersRouter, companyRouter, vehiclesRouter } = require('./modules/masters/masters.routes');
+const inventoryRoutes = require('./modules/inventory/inventory.routes');
+const purchasesRoutes = require('./modules/purchases/purchases.routes');
 
 const app = express();
 
@@ -80,6 +83,12 @@ app.use('/api/customers', customersRoutes);
 app.use('/api/pos', posRoutes);
 app.use('/api/catering', cateringRoutes);
 app.use('/api/accounting', accountingRoutes);
+app.use('/api/items', itemsRouter);
+app.use('/api/suppliers', suppliersRouter);
+app.use('/api/company-profile', companyRouter);
+app.use('/api/vehicles', vehiclesRouter);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/purchases', purchasesRoutes);
 
 // 404 & centralized error handler
 app.use(notFoundHandler);

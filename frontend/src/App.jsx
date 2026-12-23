@@ -7,6 +7,7 @@ import UsersPage from './pages/UsersPage';
 import PosPage from './pages/PosPage';
 import CateringPage from './pages/CateringPage';
 import AccountingPage from './pages/AccountingPage';
+import InventoryPage from './pages/InventoryPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 
 export default function App() {
@@ -52,6 +53,14 @@ export default function App() {
             element={
               <ProtectedRoute requiredPermission="accounting:view">
                 <AccountingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/inventory"
+            element={
+              <ProtectedRoute requiredPermission="inventory:view">
+                <InventoryPage />
               </ProtectedRoute>
             }
           />

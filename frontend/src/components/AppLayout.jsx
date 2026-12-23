@@ -28,6 +28,7 @@ export default function AppLayout({ title, children }) {
   const canUsePos = hasPermission('pos:billing') || hasPermission('pos:view_all_branches');
   const canUseCatering = hasPermission('catering:view');
   const canUseAccounting = hasPermission('accounting:view');
+  const canUseInventory = hasPermission('inventory:view');
 
   const handleLogout = async () => {
     await logout();
@@ -114,14 +115,20 @@ export default function AppLayout({ title, children }) {
               <span>Accounting</span>
             </NavLink>
           )}
+          {canUseInventory && (
+            <NavLink
+              to="/inventory"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <Package size={18} />
+              <span>Inventory &amp; Purchases</span>
+            </NavLink>
+          )}
           {canManageUsers && (
             <>
               <div className="sidebar-section-label" style={{ marginTop: 10 }}>
                 Upcoming Modules
-              </div>
-              <div className="nav-item nav-item-disabled">
-                <Package size={18} />
-                <span>Inventory</span>
               </div>
               <div className="nav-item nav-item-disabled">
                 <ChefHat size={18} />

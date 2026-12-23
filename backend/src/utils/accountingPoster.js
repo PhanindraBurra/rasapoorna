@@ -452,6 +452,183 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
   });
 }
 
+/**
+ * Posts a Purchase Invoice journal entry with GST Input Tax Credit (ITC) split.
+ * Eligible CGST/SGST/IGST post to 1301/1302/1303; ineligible tax capitalizes into Inventory (1200).
+ */
+async function postPurchaseJournal(client, { purchase, items = [], userId }) {
+  const inventoryAccId = await getAccountIdByCode(client, '1200');
+  const apAccId = await getAccountIdByCode(client, '2010');
+  const cgstInAccId = await getAccountIdByCode(client, '1301');
+  const sgstInAccId = await getAccountIdByCode(client, '1302');
+  const igstInAccId = await getAccountIdByCode(client, '1303');
+
+  let eligibleCgstPaise = 0;
+  let eligibleSgstPaise = 0;
+  let eligibleIgstPaise = 0;
+  let capitalizedTaxPaise = 0;
+
+  if (items.length > 0) {
+    for (const it of items) {
+      const cgstP = toPaise(it.cgst_amount || 0);
+      const sgstP = toPaise(it.sgst_amount || 0);
+      const igstP = toPaise(it.igst_amount || 0);
+      const lineTaxP = cgstP + sgstP + igstP;
+      const status = String(it.itc_eligibility || purchase.itc_eligibility || 'ELIGIBLE').toUpperCase();
+
+      if (status === 'ELIGIBLE') {
+        eligibleCgstPaise += cgstP;
+        eligibleSgstPaise += sgstP;
+        eligibleIgstPaise += igstP;
+      } else if (status === 'PARTIALLY_ELIGIBLE' && lineTaxP > 0) {
+        const eligP = Math.min(lineTaxP, toPaise(it.eligible_itc_amount || 0));
+        const ratio = eligP / lineTaxP;
+        const eCgst = Math.round(cgstP * ratio);
+        const eSgst = Math.round(sgstP * ratio);
+        const eIgst = eligP - eCgst - eSgst;
+        eligibleCgstPaise += Math.max(0, eCgst);
+        eligibleSgstPaise += Math.max(0, eSgst);
+        eligibleIgstPaise += Math.max(0, eIgst);
+        capitalizedTaxPaise += lineTaxP - eligP;
+      } else {
+        // INELIGIBLE or PENDING_REVIEW: capitalize into inventory cost until approved
+        capitalizedTaxPaise += lineTaxP;
+      }
+    }
+  } else {
+    const status = String(purchase.itc_eligibility || 'ELIGIBLE').toUpperCase();
+    if (status === 'ELIGIBLE') {
+      eligibleCgstPaise = toPaise(purchase.cgst_amount || 0);
+      eligibleSgstPaise = toPaise(purchase.sgst_amount || 0);
+      eligibleIgstPaise = toPaise(purchase.igst_amount || 0);
+    } else {
+      capitalizedTaxPaise = toPaise(purchase.cgst_amount || 0) + toPaise(purchase.sgst_amount || 0) + toPaise(purchase.igst_amount || 0);
+    }
+  }
+
+  const grandTotalPaise = toPaise(purchase.total_amount || 0);
+  const invDebitPaise = grandTotalPaise - eligibleCgstPaise - eligibleSgstPaise - eligibleIgstPaise;
+
+  const lines = [];
+  if (invDebitPaise > 0) {
+    lines.push({
+      accountId: inventoryAccId,
+      branchId: purchase.branch_id,
+      debit: roundMoney(invDebitPaise / 100),
+      description: `Purchase ${purchase.invoice_number} (Inventory/Cost${capitalizedTaxPaise > 0 ? ' incl. non-ITC tax' : ''})`,
+    });
+  }
+  if (eligibleCgstPaise > 0) {
+    lines.push({
+      accountId: cgstInAccId,
+      branchId: purchase.branch_id,
+      debit: roundMoney(eligibleCgstPaise / 100),
+      description: `Input CGST - ${purchase.invoice_number}`,
+    });
+  }
+  if (eligibleSgstPaise > 0) {
+    lines.push({
+      accountId: sgstInAccId,
+      branchId: purchase.branch_id,
+      debit: roundMoney(eligibleSgstPaise / 100),
+      description: `Input SGST - ${purchase.invoice_number}`,
+    });
+  }
+  if (eligibleIgstPaise > 0) {
+    lines.push({
+      accountId: igstInAccId,
+      branchId: purchase.branch_id,
+      debit: roundMoney(eligibleIgstPaise / 100),
+      description: `Input IGST - ${purchase.invoice_number}`,
+    });
+  }
+  lines.push({
+    accountId: apAccId,
+    branchId: purchase.branch_id,
+    credit: roundMoney(grandTotalPaise / 100),
+    supplierId: purchase.supplier_id,
+    description: `Accounts Payable - ${purchase.invoice_number}`,
+  });
+
+  const entry = await postJournalEntry(client, {
+    entryDate: formatDateYMD(purchase.invoice_date || new Date()),
+    referenceNumber: purchase.invoice_number,
+    description: `Purchase Invoice ${purchase.invoice_number}`,
+    sourceType: 'PURCHASE_INVOICE',
+    sourceId: purchase.id,
+    branchId: purchase.branch_id,
+    lines,
+    userId,
+  });
+
+  // Attach supplier_id on AP line for party ledger queries
+  await client.query(
+    `UPDATE journal_entry_lines SET supplier_id = $1 WHERE journal_entry_id = $2 AND account_id = $3 AND supplier_id IS NULL`,
+    [purchase.supplier_id, entry.id, apAccId]
+  );
+
+  return entry;
+}
+
+/**
+ * Posts an Opening Stock journal entry: Dr Inventory (1200) / Cr Opening Balance Equity (3030).
+ */
+async function postOpeningStockJournal(client, { doc, totalValue, userId }) {
+  const amt = roundMoney(totalValue || 0);
+  if (amt <= 0) return null;
+  const inventoryAccId = await getAccountIdByCode(client, '1200');
+  const equityAccId = await getAccountIdByCode(client, '3030');
+
+  return postJournalEntry(client, {
+    entryDate: formatDateYMD(doc.opening_date || new Date()),
+    referenceNumber: doc.document_number,
+    description: `Opening Stock ${doc.document_number}`,
+    sourceType: 'OPENING_STOCK',
+    sourceId: doc.id,
+    branchId: doc.branch_id,
+    lines: [
+      { accountId: inventoryAccId, branchId: doc.branch_id, debit: amt, description: `Opening stock valuation - ${doc.document_number}` },
+      { accountId: equityAccId, branchId: doc.branch_id, credit: amt, description: `Opening stock equity - ${doc.document_number}` },
+    ],
+    userId,
+  });
+}
+
+/**
+ * Posts a Stock Adjustment / Wastage write-off journal entry.
+ * Negative impact (loss/wastage): Dr Wastage & Spoilage (5080) / Cr Inventory (1200).
+ * Positive impact (found surplus): Dr Inventory (1200) / Cr Wastage & Spoilage (5080).
+ */
+async function postStockAdjustmentJournal(client, { adjustment, totalCostImpact, userId }) {
+  const signedAmt = roundMoney(totalCostImpact || 0);
+  if (signedAmt === 0) return null;
+  const amt = Math.abs(signedAmt);
+  const inventoryAccId = await getAccountIdByCode(client, '1200');
+  const wastageAccId = await getAccountIdByCode(client, '5080');
+
+  const lines =
+    signedAmt < 0
+      ? [
+          { accountId: wastageAccId, branchId: adjustment.branch_id, debit: amt, description: `${adjustment.adjustment_type}: ${adjustment.reason}` },
+          { accountId: inventoryAccId, branchId: adjustment.branch_id, credit: amt, description: `Inventory write-off - ${adjustment.adjustment_number}` },
+        ]
+      : [
+          { accountId: inventoryAccId, branchId: adjustment.branch_id, debit: amt, description: `Inventory count surplus - ${adjustment.adjustment_number}` },
+          { accountId: wastageAccId, branchId: adjustment.branch_id, credit: amt, description: `${adjustment.adjustment_type}: ${adjustment.reason}` },
+        ];
+
+  return postJournalEntry(client, {
+    entryDate: formatDateYMD(adjustment.adjustment_date || new Date()),
+    referenceNumber: adjustment.adjustment_number,
+    description: `Stock Adjustment ${adjustment.adjustment_number} (${adjustment.adjustment_type})`,
+    sourceType: 'STOCK_ADJUSTMENT',
+    sourceId: adjustment.id,
+    branchId: adjustment.branch_id,
+    lines,
+    userId,
+  });
+}
+
 module.exports = {
   getAccountIdByCode,
   getPaymentAssetCode,
@@ -463,4 +640,7 @@ module.exports = {
   postPosReturnJournal,
   postCateringPaymentJournal,
   postCateringInvoiceJournal,
+  postPurchaseJournal,
+  postOpeningStockJournal,
+  postStockAdjustmentJournal,
 };
