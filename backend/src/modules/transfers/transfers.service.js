@@ -842,3 +842,4 @@ module.exports = {
   reprintChallan,
   getVehicleMovementReport,
 };
+

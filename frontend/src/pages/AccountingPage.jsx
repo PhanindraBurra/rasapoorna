@@ -29,6 +29,7 @@ export default function AccountingPage() {
   const [expenses, setExpenses] = useState([]);
   const [paymentVouchers, setPaymentVouchers] = useState([]);
   const [receiptVouchers, setReceiptVouchers] = useState([]);
+  const [contraVouchers, setContraVouchers] = useState([]);
   const [receivables, setReceivables] = useState([]);
   const [payables, setPayables] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
@@ -57,6 +58,12 @@ export default function AccountingPage() {
 
   const [supPayModal, setSupPayModal] = useState(null);
   const [supPayAmt, setSupPayAmt] = useState('');
+
+  const [custPayModal, setCustPayModal] = useState(null);
+  const [custPayForm, setCustPayForm] = useState({ amount: '', payment_method_code: 'CASH', reference_number: '', notes: '' });
+
+  const [contraModal, setContraModal] = useState(false);
+  const [contraForm, setContraForm] = useState({ from_account_id: '', to_account_id: '', branch_id: '', amount: '', narration: '', voucher_date: new Date().toISOString().slice(0, 10), reference_number: '' });
 
   const [recModal, setRecModal] = useState(false);
   const [recForm, setRecForm] = useState({ bank_account_id: '', statement_start_date: new Date().toISOString().slice(0, 10), statement_end_date: new Date().toISOString().slice(0, 10), opening_balance: '0', closing_balance: '0', notes: '' });
@@ -99,9 +106,14 @@ export default function AccountingPage() {
         const r = await accountingService.listExpenses();
         setExpenses(r.data?.expenses || []);
       } else if (tab === 'vouchers') {
-        const [pv, rv] = await Promise.all([accountingService.listPaymentVouchers(), accountingService.listReceiptVouchers()]);
+        const [pv, rv, cv] = await Promise.all([
+          accountingService.listPaymentVouchers(),
+          accountingService.listReceiptVouchers(),
+          accountingService.listContraVouchers(),
+        ]);
         setPaymentVouchers(pv.data?.vouchers || []);
         setReceiptVouchers(rv.data?.vouchers || []);
+        setContraVouchers(cv.data?.vouchers || []);
       } else if (tab === 'outstanding') {
         const [cr, sp] = await Promise.all([accountingService.getCustomerOutstanding(), accountingService.getSupplierOutstanding()]);
         setReceivables(cr.data?.receivables || []);
@@ -413,22 +425,42 @@ export default function AccountingPage() {
       )}
 
       {tab === 'vouchers' && (
-        <div className="split-2">
-          <div className="card">
-            <div className="card-header"><strong>Payment Vouchers</strong><button type="button" className="btn btn-primary btn-sm" onClick={() => setVoucherModal('payment')}>+ Payment</button></div>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead><tr><th>Voucher</th><th>Paid To</th><th>Account</th><th className="text-right">Amount</th></tr></thead>
-                <tbody>{paymentVouchers.length === 0 ? <tr><td colSpan={4} className="empty-state">No payment vouchers.</td></tr> : paymentVouchers.map((v) => <tr key={v.id}><td><strong>{v.voucher_number}</strong></td><td>{v.paid_to}</td><td>{v.debit_account_name}</td><td className="text-right money">{fmt(v.amount)}</td></tr>)}</tbody>
-              </table>
+        <div className="form-stack">
+          <div className="split-2">
+            <div className="card">
+              <div className="card-header"><strong>Payment Vouchers</strong><button type="button" className="btn btn-primary btn-sm" onClick={() => setVoucherModal('payment')}>+ Payment</button></div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead><tr><th>Voucher</th><th>Paid To</th><th>Account</th><th className="text-right">Amount</th></tr></thead>
+                  <tbody>{paymentVouchers.length === 0 ? <tr><td colSpan={4} className="empty-state">No payment vouchers.</td></tr> : paymentVouchers.map((v) => <tr key={v.id}><td><strong>{v.voucher_number}</strong></td><td>{v.paid_to}</td><td>{v.debit_account_name}</td><td className="text-right money">{fmt(v.amount)}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-header"><strong>Receipt Vouchers</strong><button type="button" className="btn btn-primary btn-sm" onClick={() => setVoucherModal('receipt')}>+ Receipt</button></div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead><tr><th>Voucher</th><th>Received From</th><th>Account</th><th className="text-right">Amount</th></tr></thead>
+                  <tbody>{receiptVouchers.length === 0 ? <tr><td colSpan={4} className="empty-state">No receipt vouchers.</td></tr> : receiptVouchers.map((v) => <tr key={v.id}><td><strong>{v.voucher_number}</strong></td><td>{v.received_from}</td><td>{v.credit_account_name}</td><td className="text-right money">{fmt(v.amount)}</td></tr>)}</tbody>
+                </table>
+              </div>
             </div>
           </div>
           <div className="card">
-            <div className="card-header"><strong>Receipt Vouchers</strong><button type="button" className="btn btn-primary btn-sm" onClick={() => setVoucherModal('receipt')}>+ Receipt</button></div>
+            <div className="card-header">
+              <strong><ArrowLeftRight size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Contra Vouchers (Cash ↔ Bank Transfers)</strong>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => {
+                const cashBank = accounts.filter((a) => ['CASH', 'BANK'].includes(a.accountSubtype) && a.isActive);
+                setContraForm({ from_account_id: String(cashBank[0]?.id || ''), to_account_id: String(cashBank[1]?.id || ''), branch_id: String(branches[0]?.id || ''), amount: '', narration: '', voucher_date: new Date().toISOString().slice(0, 10), reference_number: '' });
+                setContraModal(true);
+              }}>+ Contra Voucher</button>
+            </div>
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Voucher</th><th>Received From</th><th>Account</th><th className="text-right">Amount</th></tr></thead>
-                <tbody>{receiptVouchers.length === 0 ? <tr><td colSpan={4} className="empty-state">No receipt vouchers.</td></tr> : receiptVouchers.map((v) => <tr key={v.id}><td><strong>{v.voucher_number}</strong></td><td>{v.received_from}</td><td>{v.credit_account_name}</td><td className="text-right money">{fmt(v.amount)}</td></tr>)}</tbody>
+                <thead><tr><th>Voucher #</th><th>Date</th><th>From Account</th><th>To Account</th><th>Narration</th><th>Journal #</th><th className="text-right">Amount</th></tr></thead>
+                <tbody>{contraVouchers.length === 0 ? <tr><td colSpan={7} className="empty-state">No contra vouchers yet.</td></tr> : contraVouchers.map((v) => (
+                  <tr key={v.id}><td><strong>{v.voucherNumber}</strong></td><td>{formatDate(v.voucherDate)}</td><td>{v.fromAccountName}</td><td>{v.toAccountName}</td><td>{v.narration}</td><td>{v.journalNumber || '—'}</td><td className="text-right money"><strong>{fmt(v.amount)}</strong></td></tr>
+                ))}</tbody>
               </table>
             </div>
           </div>
@@ -438,11 +470,18 @@ export default function AccountingPage() {
       {tab === 'outstanding' && (
         <div className="split-2">
           <div className="card">
-            <div className="card-header"><strong>Customer Receivables</strong></div>
+            <div className="card-header"><strong>Customer Receivables (1100 AR)</strong></div>
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Invoice</th><th>Customer</th><th className="text-right">Invoice</th><th className="text-right">Balance</th></tr></thead>
-                <tbody>{receivables.length === 0 ? <tr><td colSpan={4} className="empty-state">No customer dues.</td></tr> : receivables.map((r) => <tr key={r.id}><td><strong>{r.invoiceNumber}</strong></td><td>{r.customerName}</td><td className="text-right money">{fmt(r.invoiceAmount)}</td><td className="text-right money" style={{ color: 'var(--danger-text)' }}><strong>{fmt(r.balanceAmount)}</strong></td></tr>)}</tbody>
+                <thead><tr><th>Invoice</th><th>Customer</th><th className="text-right">Balance</th><th className="text-right">Collect</th></tr></thead>
+                <tbody>{receivables.length === 0 ? <tr><td colSpan={4} className="empty-state">No customer dues.</td></tr> : receivables.map((r) => (
+                  <tr key={r.id}>
+                    <td><strong>{r.invoiceNumber}</strong><div className="user-cell-sub">Inv: {fmt(r.invoiceAmount)}</div></td>
+                    <td>{r.customerName}</td>
+                    <td className="text-right money" style={{ color: 'var(--danger-text)' }}><strong>{fmt(r.balanceAmount)}</strong></td>
+                    <td className="text-right"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setCustPayModal(r); setCustPayForm({ amount: String(r.balanceAmount), payment_method_code: 'CASH', reference_number: '', notes: '' }); }}>Collect</button></td>
+                  </tr>
+                ))}</tbody>
               </table>
             </div>
           </div>
@@ -616,6 +655,75 @@ export default function AccountingPage() {
         footer={<><button type="button" className="btn btn-secondary" onClick={() => setSupPayModal(null)}>Cancel</button><button type="submit" form="sp-form" className="btn btn-primary">Record Payment</button></>}>
         <form id="sp-form" className="form-stack" onSubmit={handleSupplierPayment}>
           <div className="field"><label className="field-label">Amount (₹)</label><input type="number" min="0.01" max={supPayModal?.balanceAmount} step="0.01" className="input" value={supPayAmt} onChange={(e) => setSupPayAmt(e.target.value)} required /></div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(custPayModal)} onClose={() => setCustPayModal(null)} title={`Collect AR — ${custPayModal?.invoiceNumber || ''}`} size="sm"
+        footer={<><button type="button" className="btn btn-secondary" onClick={() => setCustPayModal(null)}>Cancel</button><button type="submit" form="cp-ar-form" className="btn btn-primary">Post Collection</button></>}>
+        <form id="cp-ar-form" className="form-stack" onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await accountingService.recordCustomerPayment({
+              invoice_id: custPayModal.id,
+              amount: Number(custPayForm.amount),
+              payment_method_code: custPayForm.payment_method_code,
+              reference_number: custPayForm.reference_number || undefined,
+              notes: custPayForm.notes || undefined,
+            });
+            pushToast('Customer AR payment collected & posted to 1100 AR.');
+            setCustPayModal(null);
+            loadTab();
+          } catch (err) { pushToast(err.message, 'error'); }
+        }}>
+          <div className="alert alert-info">Customer: <strong>{custPayModal?.customerName}</strong> · Balance: <strong>{fmt(custPayModal?.balanceAmount)}</strong></div>
+          <div className="field"><label className="field-label">Payment Method</label>
+            <select className="select" value={custPayForm.payment_method_code} onChange={(e) => setCustPayForm((p) => ({ ...p, payment_method_code: e.target.value }))}>
+              {paymentMethods.filter((m) => m.methodCode !== 'CREDIT').map((m) => <option key={m.id} value={m.methodCode}>{m.methodName}</option>)}
+            </select>
+          </div>
+          <div className="field"><label className="field-label">Amount (₹) *</label><input type="number" min="0.01" max={custPayModal?.balanceAmount} step="0.01" className="input" value={custPayForm.amount} onChange={(e) => setCustPayForm((p) => ({ ...p, amount: e.target.value }))} required /></div>
+          <div className="field"><label className="field-label">Reference #</label><input className="input" value={custPayForm.reference_number} onChange={(e) => setCustPayForm((p) => ({ ...p, reference_number: e.target.value }))} /></div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={contraModal} onClose={() => setContraModal(false)} title="New Contra Voucher (Cash ↔ Bank)" size="sm"
+        footer={<><button type="button" className="btn btn-secondary" onClick={() => setContraModal(false)}>Cancel</button><button type="submit" form="contra-form" className="btn btn-primary">Post Contra</button></>}>
+        <form id="contra-form" className="form-stack" onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            const r = await accountingService.createContraVoucher({
+              ...contraForm,
+              from_account_id: Number(contraForm.from_account_id),
+              to_account_id: Number(contraForm.to_account_id),
+              branch_id: contraForm.branch_id ? Number(contraForm.branch_id) : undefined,
+              amount: Number(contraForm.amount),
+            });
+            pushToast(`Contra voucher ${r.data.voucher.voucher_number} posted.`);
+            setContraModal(false);
+            loadTab();
+          } catch (err) { pushToast(err.message, 'error'); }
+        }}>
+          <div className="field"><label className="field-label">From Account (Credit) *</label>
+            <select className="select" value={contraForm.from_account_id} onChange={(e) => setContraForm((p) => ({ ...p, from_account_id: e.target.value }))} required>
+              {accounts.filter((a) => ['CASH', 'BANK'].includes(a.accountSubtype) && a.isActive).map((a) => <option key={a.id} value={a.id}>{a.accountCode} - {a.accountName}</option>)}
+            </select>
+          </div>
+          <div className="field"><label className="field-label">To Account (Debit) *</label>
+            <select className="select" value={contraForm.to_account_id} onChange={(e) => setContraForm((p) => ({ ...p, to_account_id: e.target.value }))} required>
+              {accounts.filter((a) => ['CASH', 'BANK'].includes(a.accountSubtype) && a.isActive).map((a) => <option key={a.id} value={a.id}>{a.accountCode} - {a.accountName}</option>)}
+            </select>
+          </div>
+          <div className="form-grid-2">
+            <div className="field"><label className="field-label">Amount (₹) *</label><input type="number" min="0.01" step="0.01" className="input" value={contraForm.amount} onChange={(e) => setContraForm((p) => ({ ...p, amount: e.target.value }))} required /></div>
+            <div className="field"><label className="field-label">Date</label><input type="date" className="input" value={contraForm.voucher_date} onChange={(e) => setContraForm((p) => ({ ...p, voucher_date: e.target.value }))} /></div>
+          </div>
+          <div className="field"><label className="field-label">Branch</label>
+            <select className="select" value={contraForm.branch_id} onChange={(e) => setContraForm((p) => ({ ...p, branch_id: e.target.value }))}>
+              <option value="">HQ / Unspecified</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.branchName}</option>)}
+            </select>
+          </div>
+          <div className="field"><label className="field-label">Narration *</label><input className="input" value={contraForm.narration} onChange={(e) => setContraForm((p) => ({ ...p, narration: e.target.value }))} placeholder="e.g. Daily cash deposit to bank" required /></div>
         </form>
       </Modal>
 

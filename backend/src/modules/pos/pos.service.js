@@ -1,7 +1,8 @@
 const { query, withTransaction } = require('../../config/db');
 const AppError = require('../../utils/errors');
 const { roundMoney, toPaise, roundQty } = require('../../utils/money');
-const { nextSequenceNumber } = require('../../utils/sequences');
+const { nextSequenceNumber, nextBranchSeriesNumber, getIndianFinancialYear } = require('../../utils/sequences');
+const { computeGstSplit, resolveSupplyContext } = require('../../utils/gst');
 const { parsePositiveInt, normalizeString } = require('../../utils/validators');
 const { logActivity } = require('../../utils/activityLogger');
 const {
@@ -248,8 +249,31 @@ function mapSession(row) {
     totalCancelledAmount: Number(row.total_cancelled_amount || 0),
     completedBillCount: row.completed_bill_count || 0,
     closingNotes: row.closing_notes,
+    denominationJson: row.denomination_json || null,
+    reopenedAt: row.reopened_at || null,
+    reopenReason: row.reopen_reason || null,
     closedAt: row.closed_at,
     reviewedAt: row.reviewed_at,
+  };
+}
+
+const VALID_DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
+
+function normalizeDenominationCount(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const counts = {};
+  let totalPaise = 0;
+  for (const d of VALID_DENOMINATIONS) {
+    const qty = Math.max(0, Math.floor(Number(raw[d] ?? raw[String(d)] ?? 0) || 0));
+    counts[String(d)] = qty;
+    totalPaise += d * 100 * qty;
+  }
+  const coins = Math.max(0, roundMoney(raw.coins || 0));
+  counts.coins = coins;
+  totalPaise += toPaise(coins);
+  return {
+    counts,
+    totalCash: roundMoney(totalPaise / 100),
   };
 }
 
@@ -363,9 +387,10 @@ async function closeSession(sessionId, body, user, ipAddress) {
   const id = parsePositiveInt(sessionId);
   if (!id) throw new AppError(400, 'Invalid session ID.');
 
-  const actualCash = roundMoney(body.actual_cash);
-  if (body.actual_cash === undefined || body.actual_cash === null || actualCash < 0) {
-    throw new AppError(400, 'Actual counted cash must be a non-negative number.');
+  const denomInfo = body.denomination_json ? normalizeDenominationCount(body.denomination_json) : null;
+  const actualCash = denomInfo ? denomInfo.totalCash : roundMoney(body.actual_cash);
+  if (!denomInfo && (body.actual_cash === undefined || body.actual_cash === null || actualCash < 0)) {
+    throw new AppError(400, 'Actual counted cash or denomination count must be a non-negative number.');
   }
 
   return withTransaction(async (client) => {
@@ -401,9 +426,10 @@ async function closeSession(sessionId, body, user, ipAddress) {
           total_cancelled_amount = $9,
           completed_bill_count = $10,
           closing_notes = $11,
-          closed_by = $12,
+          denomination_json = $12,
+          closed_by = $13,
           closed_at = NOW()
-      WHERE id = $13
+      WHERE id = $14
       `,
       [
         expectedCash,
@@ -417,6 +443,7 @@ async function closeSession(sessionId, body, user, ipAddress) {
         metrics.totalCancelledAmount,
         metrics.completedBillCount,
         normalizeString(body.closing_notes) || null,
+        denomInfo ? JSON.stringify(denomInfo) : null,
         user.id,
         id,
       ]
@@ -427,7 +454,72 @@ async function closeSession(sessionId, body, user, ipAddress) {
         userId: user.id,
         actorUserId: user.id,
         activityType: 'POS_SESSION_CLOSED',
+        entityType: 'POS_SESSION',
+        entityId: id,
         description: `Closed session ${sess.session_number}. Expected: ${expectedCash.toFixed(2)}, Actual: ${actualCash.toFixed(2)}, Diff: ${cashDifference.toFixed(2)}.`,
+        ipAddress,
+      },
+      client
+    );
+
+    const fetched = await client.query(
+      `
+      SELECT s.*, b.branch_name, c.counter_name, u.full_name AS cashier_name
+      FROM pos_sessions s
+      JOIN branches b ON b.id = s.branch_id
+      JOIN pos_counters c ON c.id = s.pos_counter_id
+      JOIN users u ON u.id = s.cashier_user_id
+      WHERE s.id = $1
+      `,
+      [id]
+    );
+    return mapSession(fetched.rows[0]);
+  });
+}
+
+async function reopenSession(sessionId, reason, user, ipAddress) {
+  const id = parsePositiveInt(sessionId);
+  if (!id) throw new AppError(400, 'Invalid session ID.');
+  const cleanReason = normalizeString(reason);
+  if (!cleanReason) {
+    throw new AppError(400, 'A reason is required to reopen a closed POS session.');
+  }
+
+  return withTransaction(async (client) => {
+    const res = await client.query('SELECT * FROM pos_sessions WHERE id = $1 FOR UPDATE', [id]);
+    if (res.rows.length === 0) throw new AppError(404, 'POS session not found.');
+    const sess = res.rows[0];
+    if (!['CLOSED', 'REVIEWED'].includes(sess.status)) {
+      throw new AppError(400, `Only CLOSED/REVIEWED sessions can be reopened (current: ${sess.status}).`);
+    }
+    const active = await client.query(
+      "SELECT session_number FROM pos_sessions WHERE pos_counter_id = $1 AND status = 'OPEN' AND id <> $2",
+      [sess.pos_counter_id, id]
+    );
+    if (active.rows.length > 0) {
+      throw new AppError(409, `Another session (${active.rows[0].session_number}) is already open on this counter.`);
+    }
+
+    await client.query(
+      `
+      UPDATE pos_sessions
+      SET status = 'OPEN',
+          reopened_by = $1,
+          reopened_at = NOW(),
+          reopen_reason = $2
+      WHERE id = $3
+      `,
+      [user.id, cleanReason, id]
+    );
+
+    await logActivity(
+      {
+        userId: user.id,
+        actorUserId: user.id,
+        activityType: 'POS_SESSION_REOPENED',
+        entityType: 'POS_SESSION',
+        entityId: id,
+        description: `Reopened session ${sess.session_number}. Reason: ${cleanReason}`,
         ipAddress,
       },
       client
@@ -605,6 +697,10 @@ async function fetchFullInvoice(clientOrQuery, whereClause, param) {
       si.*,
       b.branch_name,
       b.branch_code,
+      b.address AS branch_address,
+      b.invoice_prefix AS branch_prefix,
+      b.gstin AS branch_gstin,
+      b.fssai_no AS branch_fssai,
       c.counter_name AS pos_counter_name,
       c.counter_code AS pos_counter_code,
       u.full_name AS cashier_name,
@@ -652,15 +748,29 @@ async function fetchFullInvoice(clientOrQuery, whereClause, param) {
     [inv.id]
   );
 
+  const compRes = await clientOrQuery('SELECT legal_name, trade_name, gstin, fssai_no, registered_address, phone, invoice_footer, state_name, state_code FROM company_profile WHERE id = 1');
+  const company = compRes.rows[0] || null;
+
   return {
     id: inv.id,
     invoiceNumber: inv.invoice_number,
+    documentType: inv.document_type || 'TAX_INVOICE',
     sourceType: inv.source_type,
     sourceId: inv.source_id,
+    sacCode: inv.sac_code || (inv.source_type === 'CATERING' ? '996334' : null),
+    seriesPrefix: inv.series_prefix || inv.branch_prefix || null,
+    financialYear: inv.financial_year || null,
+    supplyType: inv.supply_type || 'INTRA_STATE',
+    placeOfSupply: inv.place_of_supply || company?.state_name || 'Andhra Pradesh',
+    placeOfSupplyCode: inv.place_of_supply_code || company?.state_code || '37',
     posSessionId: inv.pos_session_id,
     branchId: inv.branch_id,
     branchName: inv.branch_name,
     branchCode: inv.branch_code,
+    branchAddress: inv.branch_address || company?.registered_address || null,
+    branchGstin: inv.branch_gstin || company?.gstin || null,
+    branchFssai: inv.branch_fssai || company?.fssai_no || null,
+    company,
     posCounterId: inv.pos_counter_id,
     posCounterName: inv.pos_counter_name,
     cashierUserId: inv.cashier_user_id,
@@ -675,9 +785,13 @@ async function fetchFullInvoice(clientOrQuery, whereClause, param) {
     discountAmount: Number(inv.discount_amount),
     taxableAmount: Number(inv.taxable_amount),
     taxAmount: Number(inv.tax_amount),
+    cgstAmount: Number(inv.cgst_amount || 0),
+    sgstAmount: Number(inv.sgst_amount || 0),
+    igstAmount: Number(inv.igst_amount || 0),
     extraCharges: Number(inv.extra_charges || 0),
     grandTotal: Number(inv.grand_total),
     paidAmount: Number(inv.paid_amount),
+    balanceDue: roundMoney(Math.max(0, Number(inv.grand_total) - Number(inv.paid_amount))),
     changeAmount: Number(inv.change_amount),
     paymentStatus: inv.payment_status,
     status: inv.status,
@@ -691,6 +805,7 @@ async function fetchFullInvoice(clientOrQuery, whereClause, param) {
       productId: i.product_id,
       productName: i.product_name,
       productCode: i.product_code,
+      hsnSacCode: i.hsn_sac_code || null,
       unit: i.unit,
       quantity: Number(i.quantity),
       returnedQty: Number(i.returned_qty),
@@ -700,6 +815,12 @@ async function fetchFullInvoice(clientOrQuery, whereClause, param) {
       discountAmount: Number(i.discount_amount),
       taxableAmount: Number(i.taxable_amount),
       taxPercent: Number(i.tax_percent),
+      cgstPercent: Number(i.cgst_percent || 0),
+      sgstPercent: Number(i.sgst_percent || 0),
+      igstPercent: Number(i.igst_percent || 0),
+      cgstAmount: Number(i.cgst_amount || 0),
+      sgstAmount: Number(i.sgst_amount || 0),
+      igstAmount: Number(i.igst_amount || 0),
       taxAmount: Number(i.tax_amount),
       lineTotal: Number(i.line_total),
     })),
@@ -763,17 +884,35 @@ async function createBill(user, body, ipAddress) {
     }
     const posSessionId = sessRes.rows[0].id;
 
-    // 3. Resolve customer (walk-in fallback)
+    // 3. Resolve customer (walk-in fallback) + branch/company GST supply context
     let customerId = parsePositiveInt(body.customer_id);
+    let customerRow = null;
     if (customerId) {
-      const custRes = await client.query('SELECT id FROM customers WHERE id = $1 AND is_active = TRUE', [customerId]);
+      const custRes = await client.query('SELECT * FROM customers WHERE id = $1 AND is_active = TRUE', [customerId]);
       if (custRes.rows.length === 0) {
         throw new AppError(400, 'Selected customer not found or inactive.');
       }
+      customerRow = custRes.rows[0];
     } else {
-      const walkRes = await client.query('SELECT id FROM customers WHERE is_walk_in = TRUE LIMIT 1');
-      customerId = walkRes.rows.length > 0 ? walkRes.rows[0].id : null;
+      const walkRes = await client.query('SELECT * FROM customers WHERE is_walk_in = TRUE LIMIT 1');
+      if (walkRes.rows.length > 0) {
+        customerRow = walkRes.rows[0];
+        customerId = customerRow.id;
+      }
     }
+
+    const branchRes = await client.query('SELECT id, invoice_prefix, state_name, state_code FROM branches WHERE id = $1', [branchId]);
+    const branchInfo = branchRes.rows[0] || {};
+    const compRes = await client.query('SELECT state_name, state_code FROM company_profile WHERE id = 1');
+    const compInfo = compRes.rows[0] || {};
+    const supplyCtx = resolveSupplyContext({
+      supplierStateCode: branchInfo.state_code || compInfo.state_code,
+      supplierStateName: branchInfo.state_name || compInfo.state_name,
+      placeOfSupply: body.place_of_supply,
+      placeOfSupplyCode: body.place_of_supply_code,
+      customerGstin: customerRow?.gstin || body.customer_gstin,
+      explicitSupplyType: body.supply_type,
+    });
 
     // 4. Recompute every line item from authoritative PostgreSQL product prices & tax rates
     const computedLines = [];
@@ -857,6 +996,9 @@ async function createBill(user, body, ipAddress) {
     let remainingCartDisc = cartDiscountInput;
     let totalTaxable = 0;
     let totalTax = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
 
     const finalLines = computedLines.map((line, idx) => {
       let share = 0;
@@ -870,17 +1012,30 @@ async function createBill(user, body, ipAddress) {
 
       const discountAmount = roundMoney(line.lineDiscount + share);
       const taxableAmount = roundMoney(Math.max(0, line.lineGross - discountAmount));
-      const taxAmount = roundMoney((taxableAmount * line.taxPercent) / 100);
-      const lineTotal = roundMoney(taxableAmount + taxAmount);
+      const gst = computeGstSplit({
+        taxableAmount,
+        taxPercent: line.taxPercent,
+        supplyType: supplyCtx.supplyType,
+      });
+      const lineTotal = roundMoney(taxableAmount + gst.taxAmount);
 
       totalTaxable += taxableAmount;
-      totalTax += taxAmount;
+      totalTax += gst.taxAmount;
+      totalCgst += gst.cgstAmount;
+      totalSgst += gst.sgstAmount;
+      totalIgst += gst.igstAmount;
 
       return {
         ...line,
         discountAmount,
         taxableAmount,
-        taxAmount,
+        taxAmount: gst.taxAmount,
+        cgstPercent: gst.cgstPercent,
+        sgstPercent: gst.sgstPercent,
+        igstPercent: gst.igstPercent,
+        cgstAmount: gst.cgstAmount,
+        sgstAmount: gst.sgstAmount,
+        igstAmount: gst.igstAmount,
         lineTotal,
       };
     });
@@ -888,12 +1043,16 @@ async function createBill(user, body, ipAddress) {
     const totalDiscount = roundMoney(totalLineDiscount + cartDiscountInput);
     totalTaxable = roundMoney(totalTaxable);
     totalTax = roundMoney(totalTax);
+    totalCgst = roundMoney(totalCgst);
+    totalSgst = roundMoney(totalSgst);
+    totalIgst = roundMoney(totalIgst);
     const grandTotal = roundMoney(totalTaxable + totalTax);
 
     // 5. Validate payments against backend-calculated grandTotal
     const resolvedPayments = [];
     let paidPaise = 0;
     let digitalPaise = 0;
+    let creditPaise = 0;
 
     for (const p of rawPayments) {
       const amt = roundMoney(p.amount);
@@ -910,9 +1069,15 @@ async function createBill(user, body, ipAddress) {
         throw new AppError(400, `Invalid or inactive payment method: ${methodCode || p.payment_method_id}`);
       }
       const pm = methodRes.rows[0];
+      const isCredit = String(pm.method_code).toUpperCase() === 'CREDIT';
+      if (isCredit && (!customerRow || customerRow.is_walk_in)) {
+        throw new AppError(400, 'CREDIT sales require a registered customer (Walk-in Customer cannot buy on credit).');
+      }
       const amtPaise = toPaise(amt);
       paidPaise += amtPaise;
-      if (pm.is_digital) {
+      if (isCredit) {
+        creditPaise += amtPaise;
+      } else if (pm.is_digital) {
         digitalPaise += amtPaise;
       }
 
@@ -920,6 +1085,7 @@ async function createBill(user, body, ipAddress) {
         methodId: pm.id,
         methodCode: pm.method_code,
         isDigital: pm.is_digital,
+        isCredit,
         amount: amt,
         referenceNumber: normalizeString(p.reference_number) || null,
       });
@@ -932,42 +1098,64 @@ async function createBill(user, body, ipAddress) {
         `Payment total (${(paidPaise / 100).toFixed(2)}) is less than payable amount (${grandTotal.toFixed(2)}).`
       );
     }
-    if (digitalPaise > grandPaise) {
-      throw new AppError(400, 'Digital payment amounts cannot exceed the grand total.');
+    if (digitalPaise + creditPaise > grandPaise) {
+      throw new AppError(400, 'Digital and credit payment amounts cannot exceed the grand total.');
     }
 
-    const paidAmount = roundMoney(paidPaise / 100);
-    const changeAmount = roundMoney((paidPaise - grandPaise) / 100);
+    const nonCreditPaise = paidPaise - creditPaise;
+    const changePaise = Math.max(0, paidPaise - grandPaise);
+    const settledPaidPaise = Math.max(0, nonCreditPaise - changePaise);
+    const paidAmount = roundMoney(settledPaidPaise / 100);
+    const changeAmount = roundMoney(changePaise / 100);
+    const paymentStatus = creditPaise === 0
+      ? 'PAID'
+      : settledPaidPaise === 0
+        ? 'UNPAID'
+        : 'PARTIALLY_PAID';
 
-    // 6. Generate atomic invoice number & insert invoice
-    const invoiceNumber = await nextSequenceNumber(client, 'POS_INV', 'INV', 4);
+    // 6. Generate branch-specific FY invoice number (TR/26-27/0001, ST/26-27/0001, SN/26-27/0001)
+    const seriesPrefix = (branchInfo.invoice_prefix || 'HQ').toUpperCase();
+    const financialYear = getIndianFinancialYear();
+    const invoiceNumber = await nextBranchSeriesNumber(client, seriesPrefix, 'INV', 4);
     const invIns = await client.query(
       `
       INSERT INTO sales_invoices (
-        invoice_number, source_type, pos_session_id,
+        invoice_number, document_type, series_prefix, financial_year,
+        source_type, pos_session_id,
         branch_id, pos_counter_id, cashier_user_id, customer_id,
         idempotency_key,
-        subtotal, discount_amount, taxable_amount, tax_amount, grand_total,
-        paid_amount, change_amount, payment_status, status, notes, billed_at
+        supply_type, place_of_supply, place_of_supply_code,
+        subtotal, discount_amount, taxable_amount, tax_amount,
+        cgst_amount, sgst_amount, igst_amount,
+        grand_total, paid_amount, change_amount, payment_status, status, notes, billed_at
       )
-      VALUES ($1, 'POS', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'PAID', 'COMPLETED', $15, NOW())
+      VALUES ($1, 'TAX_INVOICE', $2, $3, 'POS', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, 'COMPLETED', $24, NOW())
       RETURNING *
       `,
       [
         invoiceNumber,
+        seriesPrefix,
+        financialYear,
         posSessionId,
         branchId,
         posCounterId,
         user.id,
         customerId,
         idempotencyKey,
+        supplyCtx.supplyType,
+        supplyCtx.placeOfSupply,
+        supplyCtx.placeOfSupplyCode,
         subtotal,
         totalDiscount,
         totalTaxable,
         totalTax,
+        totalCgst,
+        totalSgst,
+        totalIgst,
         grandTotal,
         paidAmount,
         changeAmount,
+        paymentStatus,
         normalizeString(body.notes) || null,
       ]
     );
@@ -978,17 +1166,21 @@ async function createBill(user, body, ipAddress) {
       await client.query(
         `
         INSERT INTO sales_invoice_items (
-          invoice_id, product_id, product_name, product_code, unit,
+          invoice_id, product_id, product_name, product_code, hsn_sac_code, unit,
           quantity, unit_price, discount_percent, discount_amount,
-          taxable_amount, tax_percent, tax_amount, line_total
+          taxable_amount, tax_percent,
+          cgst_percent, sgst_percent, igst_percent,
+          cgst_amount, sgst_amount, igst_amount,
+          tax_amount, line_total
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
         `,
         [
           invoice.id,
           line.product.id,
           line.product.product_name,
           line.product.product_code,
+          line.product.hsn_sac_code || null,
           line.product.unit,
           line.quantity,
           line.unitPrice,
@@ -996,6 +1188,12 @@ async function createBill(user, body, ipAddress) {
           line.discountAmount,
           line.taxableAmount,
           line.taxPercent,
+          line.cgstPercent,
+          line.sgstPercent,
+          line.igstPercent,
+          line.cgstAmount,
+          line.sgstAmount,
+          line.igstAmount,
           line.taxAmount,
           line.lineTotal,
         ]
@@ -1501,6 +1699,12 @@ async function createReturn(user, body, ipAddress) {
     totalSubtotal = roundMoney(totalSubtotal);
     totalTax = roundMoney(totalTax);
     const refundAmount = roundMoney(totalSubtotal + totalTax);
+    const retSupplyType = String(inv.supply_type || 'INTRA_STATE').toUpperCase() === 'INTER_STATE' ? 'INTER_STATE' : 'INTRA_STATE';
+    const retTaxPaise = toPaise(totalTax);
+    const retCgst = retSupplyType === 'INTER_STATE' ? 0 : roundMoney(Math.floor(retTaxPaise / 2) / 100);
+    const retSgst = retSupplyType === 'INTER_STATE' ? 0 : roundMoney((retTaxPaise - Math.floor(retTaxPaise / 2)) / 100);
+    const retIgst = retSupplyType === 'INTER_STATE' ? totalTax : 0;
+    const retGst = { cgstAmount: retCgst, sgstAmount: retSgst, igstAmount: retIgst };
     const returnNumber = await nextSequenceNumber(client, 'POS_RET', 'RET', 4);
 
     const retIns = await client.query(
@@ -1508,10 +1712,11 @@ async function createReturn(user, body, ipAddress) {
       INSERT INTO sales_returns (
         return_number, original_invoice_id, branch_id, pos_counter_id, pos_session_id,
         reason, refund_payment_method_id, refund_payment_method_code, refund_reference,
+        supply_type, place_of_supply, cgst_amount, sgst_amount, igst_amount,
         subtotal, tax_amount, refund_amount, restock_inventory, status,
         approved_by, processed_by
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'COMPLETED', $14, $14)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'COMPLETED', $19, $19)
       RETURNING *
       `,
       [
@@ -1524,6 +1729,11 @@ async function createReturn(user, body, ipAddress) {
         pm.id,
         pm.method_code,
         normalizeString(body.refund_reference) || null,
+        inv.supply_type || 'INTRA_STATE',
+        inv.place_of_supply || 'Andhra Pradesh',
+        retGst.cgstAmount,
+        retGst.sgstAmount,
+        retGst.igstAmount,
         totalSubtotal,
         totalTax,
         refundAmount,
@@ -1708,6 +1918,7 @@ module.exports = {
   openSession,
   getCurrentSession,
   closeSession,
+  reopenSession,
   listSessions,
   reviewSession,
   createBill,

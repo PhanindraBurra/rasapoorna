@@ -9,7 +9,7 @@ import ToastContainer from '../components/Toast';
 import { cateringService } from '../services/cateringService';
 import { customerService, posService } from '../services/posService';
 import { metaService } from '../services/metaService';
-import { formatDate, formatDateTime } from '../utils/validation';
+import { formatDate, formatDateTime, amountToWordsINR } from '../utils/validation';
 
 function fmt(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -47,6 +47,8 @@ export default function CateringPage() {
 
   const [dispatchModal, setDispatchModal] = useState(null);
   const [dispForm, setDispForm] = useState({ vehicle_number: '', driver_name: '', driver_phone: '', remarks: '' });
+  const [advReceipt, setAdvReceipt] = useState(null);
+  const [catInvoice, setCatInvoice] = useState(null);
 
   const pushToast = useCallback((message, type = 'success') => {
     const id = Date.now() + Math.random();
@@ -575,7 +577,14 @@ export default function CateringPage() {
                   } catch (err) { pushToast(err.message, 'error'); }
                 }}><XCircle size={14} /> Cancel Booking</button>
               )}
-              {bookingDetail.finalInvoiceNumber && <span className="badge badge-success">Invoiced: {bookingDetail.finalInvoiceNumber}</span>}
+              {bookingDetail.finalInvoiceNumber && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={async () => {
+                  try {
+                    const invRes = await posService.getBillById(bookingDetail.finalInvoiceId);
+                    setCatInvoice(invRes.data.invoice);
+                  } catch (err) { pushToast(err.message, 'error'); }
+                }}><Printer size={14} /> View SAC 996334 Invoice ({bookingDetail.finalInvoiceNumber})</button>
+              )}
             </div>
 
             <div>
@@ -609,11 +618,77 @@ export default function CateringPage() {
                 {bookingDetail.payments.map((p) => (
                   <div key={p.id} className="activity-item">
                     <span><strong>{p.paymentReference}</strong> · {p.paymentType} ({p.paymentMethodCode})</span>
-                    <span className="money"><strong>{fmt(p.amount)}</strong> · {formatDateTime(p.paymentDate)}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className="money"><strong>{fmt(p.amount)}</strong> · {formatDateTime(p.paymentDate)}</span>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
+                        try {
+                          const r = await cateringService.getAdvanceReceipt(bookingDetail.id, p.id);
+                          setAdvReceipt(r.data.receipt);
+                        } catch (err) { pushToast(err.message, 'error'); }
+                      }}><Printer size={12} /> Receipt</button>
+                    </span>
                   </div>
                 ))}
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Printable Catering Advance Receipt Modal */}
+      <Modal isOpen={Boolean(advReceipt)} onClose={() => setAdvReceipt(null)} title={`Advance Receipt ${advReceipt?.receiptNumber || ''}`}
+        footer={<><button type="button" className="btn btn-secondary" onClick={() => setAdvReceipt(null)}>Close</button><button type="button" className="btn btn-primary" onClick={() => window.print()}><Printer size={14} /> Print Receipt</button></>}>
+        {advReceipt && (
+          <div className="receipt-paper">
+            <div className="receipt-header">
+              <h4>{advReceipt.company?.legal_name || 'Rasapoorna Foods Pvt. Ltd.'} — {advReceipt.paymentType} RECEIPT</h4>
+              <div>{advReceipt.branch.branchName} · {advReceipt.branch.address}</div>
+              <div style={{ fontSize: '0.76rem' }}>GSTIN: {advReceipt.branch.gstin || '—'} · FSSAI: {advReceipt.branch.fssaiNo || '—'}</div>
+            </div>
+            <div style={{ fontSize: '0.84rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '10px 0' }}>
+              <div><strong>Receipt #:</strong> {advReceipt.receiptNumber}<br /><strong>Date:</strong> {formatDateTime(advReceipt.paymentDate)}<br /><strong>Customer:</strong> {advReceipt.customer.fullName}<br /><strong>Phone:</strong> {advReceipt.customer.phone || '—'}</div>
+              <div><strong>Order #:</strong> {advReceipt.booking.bookingNumber}<br /><strong>Event:</strong> {advReceipt.booking.eventType} ({formatDate(advReceipt.booking.eventDate)})<br /><strong>SAC Code:</strong> {advReceipt.booking.sacCode}<br /><strong>Mode:</strong> {advReceipt.paymentMethodName}</div>
+            </div>
+            <div className="totals-box" style={{ background: 'transparent' }}>
+              <div className="totals-row"><span>Order Total</span><span className="money">{fmt(advReceipt.booking.totalAmount)}</span></div>
+              <div className="totals-row grand"><span>Amount Received Now</span><span className="money">{fmt(advReceipt.amountReceived)}</span></div>
+              <div style={{ fontSize: '0.76rem', fontStyle: 'italic', marginTop: 4 }}>{amountToWordsINR(advReceipt.amountReceived)}</div>
+              <div className="totals-row"><span>Total Paid to Date</span><span className="money">{fmt(advReceipt.booking.paidAmount)}</span></div>
+              <div className="totals-row"><span>Remaining Balance</span><strong className="money">{fmt(advReceipt.booking.balanceAmount)}</strong></div>
+              <div className="totals-row"><span>Received By</span><span>{advReceipt.receivedByName || 'Staff'}</span></div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Printable SAC 996334 Catering Tax Invoice Modal */}
+      <Modal isOpen={Boolean(catInvoice)} onClose={() => setCatInvoice(null)} title={`SAC 996334 Tax Invoice ${catInvoice?.invoiceNumber || ''}`}
+        footer={<><button type="button" className="btn btn-secondary" onClick={() => setCatInvoice(null)}>Close</button><button type="button" className="btn btn-primary" onClick={() => window.print()}><Printer size={14} /> Print A4 Invoice</button></>}>
+        {catInvoice && (
+          <div className="receipt-paper">
+            <div className="receipt-header">
+              <h4>{catInvoice.company?.legal_name || 'Rasapoorna Foods Pvt. Ltd.'} — TAX INVOICE (CATERING SERVICES)</h4>
+              <div style={{ fontSize: '0.78rem' }}>SAC Code: <strong>{catInvoice.sacCode || '996334'}</strong> · {catInvoice.branchName}</div>
+              <div style={{ fontSize: '0.74rem' }}>Seller GSTIN: {catInvoice.branchGstin || '—'} · FSSAI: {catInvoice.branchFssai || '—'}</div>
+              <div style={{ fontSize: '0.76rem', marginTop: 4 }}>Invoice #: <strong>{catInvoice.invoiceNumber}</strong> · Date: {formatDateTime(catInvoice.billedAt)} · {catInvoice.supplyType} ({catInvoice.placeOfSupply})</div>
+              <div style={{ fontSize: '0.76rem' }}>Customer: {catInvoice.customerName}{catInvoice.customerGstin ? ` · GSTIN: ${catInvoice.customerGstin}` : ''}</div>
+            </div>
+            <table className="data-table" style={{ fontSize: '0.8rem' }}>
+              <thead><tr><th>Service Description</th><th>SAC</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
+              <tbody>{catInvoice.items.map((it) => (
+                <tr key={it.id}><td>{it.productName}</td><td>{it.hsnSacCode || '996334'}</td><td className="text-right">{it.quantity} {it.unit}</td><td className="text-right">{fmt(it.unitPrice)}</td><td className="text-right">{fmt(it.taxAmount)}</td><td className="text-right">{fmt(it.lineTotal)}</td></tr>
+              ))}</tbody>
+            </table>
+            <div className="totals-box" style={{ background: 'transparent' }}>
+              <div className="totals-row"><span>Taxable Value</span><span className="money">{fmt(catInvoice.taxableAmount)}</span></div>
+              {catInvoice.supplyType === 'INTER_STATE'
+                ? <div className="totals-row"><span>IGST</span><span className="money">{fmt(catInvoice.igstAmount)}</span></div>
+                : <><div className="totals-row"><span>CGST</span><span className="money">{fmt(catInvoice.cgstAmount || catInvoice.taxAmount / 2)}</span></div><div className="totals-row"><span>SGST</span><span className="money">{fmt(catInvoice.sgstAmount || catInvoice.taxAmount / 2)}</span></div></>}
+              <div className="totals-row grand"><span>Grand Total</span><span className="money">{fmt(catInvoice.grandTotal)}</span></div>
+              <div style={{ fontSize: '0.74rem', fontStyle: 'italic' }}>{amountToWordsINR(catInvoice.grandTotal)}</div>
+              <div className="totals-row"><span>Paid / Advances Applied</span><span className="money">{fmt(catInvoice.paidAmount)}</span></div>
+              <div className="totals-row"><span>Balance Receivable</span><strong className="money">{fmt(catInvoice.balanceDue)}</strong></div>
+            </div>
           </div>
         )}
       </Modal>

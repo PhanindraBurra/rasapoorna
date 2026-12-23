@@ -33,8 +33,11 @@ export const accountingService = {
   createPaymentVoucher: (payload) => api.post('/accounting/payment-vouchers', payload),
   listReceiptVouchers: () => api.get('/accounting/receipt-vouchers'),
   createReceiptVoucher: (payload) => api.post('/accounting/receipt-vouchers', payload),
+  listContraVouchers: (params) => api.get(`/accounting/contra-vouchers${qs(params)}`),
+  createContraVoucher: (payload) => api.post('/accounting/contra-vouchers', payload),
 
   getCustomerOutstanding: () => api.get('/accounting/customer-outstanding'),
+  recordCustomerPayment: (payload) => api.post('/accounting/customer-payments', payload),
   getSupplierOutstanding: () => api.get('/accounting/supplier-outstanding'),
   recordSupplierPayment: (payload) => api.post('/accounting/supplier-payments', payload),
 
@@ -45,7 +48,9 @@ export const accountingService = {
   getTrialBalance: (params) => api.get(`/accounting/reports/trial-balance${qs(params)}`),
   getProfitAndLoss: (params) => api.get(`/accounting/reports/profit-loss${qs(params)}`),
   getBalanceSheet: (params) => api.get(`/accounting/reports/balance-sheet${qs(params)}`),
+  getDayBook: (params) => api.get(`/accounting/reports/day-book${qs(params)}`),
   getCashBook: (params) => api.get(`/accounting/reports/cash-book${qs(params)}`),
   getBankBook: (params) => api.get(`/accounting/reports/bank-book${qs(params)}`),
+  getCustomerLedger: (customerId, params) => api.get(`/accounting/reports/customer-ledger/${customerId}${qs(params)}`),
   getSalesSummary: (params) => api.get(`/accounting/reports/sales-summary${qs(params)}`),
 };

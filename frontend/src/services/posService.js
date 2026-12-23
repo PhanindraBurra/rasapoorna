@@ -21,6 +21,7 @@ export const posService = {
   openSession: (payload) => api.post('/pos/sessions/open', payload),
   getCurrentSession: (counterId) => api.get(`/pos/sessions/current${qs({ pos_counter_id: counterId })}`),
   closeSession: (id, payload) => api.post(`/pos/sessions/${id}/close`, payload),
+  reopenSession: (id, reason) => api.post(`/pos/sessions/${id}/reopen`, { reason }),
   reviewSession: (id) => api.patch(`/pos/sessions/${id}/review`, {}),
   listSessions: (params) => api.get(`/pos/sessions${qs(params)}`),
 

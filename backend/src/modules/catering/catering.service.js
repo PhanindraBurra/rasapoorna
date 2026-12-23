@@ -1,7 +1,8 @@
 const { query, withTransaction } = require('../../config/db');
 const AppError = require('../../utils/errors');
 const { roundMoney, roundQty, toPaise } = require('../../utils/money');
-const { nextSequenceNumber } = require('../../utils/sequences');
+const { nextSequenceNumber, nextBranchSeriesNumber, getIndianFinancialYear } = require('../../utils/sequences');
+const { computeGstSplit, resolveSupplyContext } = require('../../utils/gst');
 const { parsePositiveInt, normalizeString } = require('../../utils/validators');
 const {
   postCateringPaymentJournal,
@@ -824,6 +825,12 @@ async function getBookingByIdWithClient(exec, id) {
     deliveryInstructions: bk.delivery_instructions,
     subtotal: Number(bk.subtotal),
     discountAmount: Number(bk.discount_amount),
+    sacCode: bk.sac_code || '996334',
+    supplyType: bk.supply_type || 'INTRA_STATE',
+    placeOfSupply: bk.place_of_supply || 'Andhra Pradesh',
+    cgstAmount: Number(bk.cgst_amount || 0),
+    sgstAmount: Number(bk.sgst_amount || 0),
+    igstAmount: Number(bk.igst_amount || 0),
     taxAmount: Number(bk.tax_amount),
     deliveryCharges: Number(bk.delivery_charges),
     additionalCharges: Number(bk.additional_charges),
@@ -934,15 +941,30 @@ async function createBooking(body, user) {
     }
 
     const bookingNumber = await nextSequenceNumber(client, 'CAT_BOOK', 'CBK', 4);
+    const bkBranchRes = await client.query('SELECT state_name, state_code FROM branches WHERE id = $1', [branchId]);
+    const bkCustRes = await client.query('SELECT gstin FROM customers WHERE id = $1', [customerId]);
+    const bkSupply = resolveSupplyContext({
+      supplierStateCode: bkBranchRes.rows[0]?.state_code,
+      supplierStateName: bkBranchRes.rows[0]?.state_name,
+      placeOfSupply: body.place_of_supply || sourceQuotation?.place_of_supply,
+      customerGstin: bkCustRes.rows[0]?.gstin,
+      explicitSupplyType: body.supply_type || sourceQuotation?.supply_type,
+    });
+    const bkTaxPaise = toPaise(taxAmount);
+    const bkCgst = bkSupply.supplyType === 'INTER_STATE' ? 0 : roundMoney(Math.floor(bkTaxPaise / 2) / 100);
+    const bkSgst = bkSupply.supplyType === 'INTER_STATE' ? 0 : roundMoney((bkTaxPaise - Math.floor(bkTaxPaise / 2)) / 100);
+    const bkIgst = bkSupply.supplyType === 'INTER_STATE' ? roundMoney(taxAmount) : 0;
+
     const ins = await client.query(
       `
       INSERT INTO catering_bookings (
         booking_number, quotation_id, enquiry_id, customer_id, branch_id, brand_id, assigned_user_id,
         event_type, event_date, delivery_time, guest_count, event_location, delivery_address, delivery_instructions,
+        sac_code, supply_type, place_of_supply, cgst_amount, sgst_amount, igst_amount,
         subtotal, discount_amount, tax_amount, delivery_charges, additional_charges,
         total_amount, paid_amount, balance_amount, payment_status, status, created_by
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,0,$20,'UNPAID','CONFIRMED',$21)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,0,$26,'UNPAID','CONFIRMED',$27)
       RETURNING id
       `,
       [
@@ -952,6 +974,10 @@ async function createBooking(body, user) {
         normalizeString(body.event_location) || null,
         deliveryAddress,
         normalizeString(body.delivery_instructions) || null,
+        normalizeString(body.sac_code) || '996334',
+        bkSupply.supplyType,
+        bkSupply.placeOfSupply,
+        bkCgst, bkSgst, bkIgst,
         subtotal, discountAmount, taxAmount, deliveryCharges, additionalCharges,
         totalAmount, user.id,
       ]
@@ -1336,7 +1362,15 @@ async function generateFinalInvoice(bookingId, user) {
   const bkId = parsePositiveInt(bookingId);
 
   return withTransaction(async (client) => {
-    const bkRes = await client.query('SELECT * FROM catering_bookings WHERE id = $1 FOR UPDATE', [bkId]);
+    const bkRes = await client.query(
+      `SELECT bk.*, b.invoice_prefix, b.state_name AS branch_state_name, b.state_code AS branch_state_code,
+              c.gstin AS customer_gstin
+       FROM catering_bookings bk
+       JOIN branches b ON b.id = bk.branch_id
+       LEFT JOIN customers c ON c.id = bk.customer_id
+       WHERE bk.id = $1 FOR UPDATE OF bk`,
+      [bkId]
+    );
     if (bkRes.rows.length === 0) throw new AppError(404, 'Booking not found.');
     const bk = bkRes.rows[0];
 
@@ -1347,44 +1381,83 @@ async function generateFinalInvoice(bookingId, user) {
       throw new AppError(400, 'Cannot generate an invoice for a cancelled booking.');
     }
 
+    const compRes = await client.query('SELECT state_name, state_code FROM company_profile WHERE id = 1');
+    const compInfo = compRes.rows[0] || {};
+    const supplyCtx = resolveSupplyContext({
+      supplierStateCode: bk.branch_state_code || compInfo.state_code,
+      supplierStateName: bk.branch_state_name || compInfo.state_name,
+      placeOfSupply: bk.place_of_supply,
+      customerGstin: bk.customer_gstin,
+      explicitSupplyType: bk.supply_type,
+    });
+    const sacCode = bk.sac_code || '996334';
+
     const itemsRes = await client.query('SELECT * FROM catering_booking_items WHERE booking_id = $1 ORDER BY id ASC', [bkId]);
-    const invoiceNumber = await nextSequenceNumber(client, 'CAT_INV', 'CINV', 4);
+    const seriesPrefix = (bk.invoice_prefix || 'HQ').toUpperCase();
+    const financialYear = getIndianFinancialYear();
+    const invoiceNumber = await nextBranchSeriesNumber(client, seriesPrefix, 'CAT', 4);
     const taxableAmount = roundMoney(Number(bk.subtotal) - Number(bk.discount_amount));
     const extraCharges = roundMoney(Number(bk.delivery_charges) + Number(bk.additional_charges));
+
+    // Exact paise split for catering tax matching supply type (CGST+SGST vs IGST)
+    const totalTax = roundMoney(bk.tax_amount);
+    const totalTaxPaise = toPaise(totalTax);
+    const cgstAmount = supplyCtx.supplyType === 'INTER_STATE' ? 0 : roundMoney(Math.floor(totalTaxPaise / 2) / 100);
+    const sgstAmount = supplyCtx.supplyType === 'INTER_STATE' ? 0 : roundMoney((totalTaxPaise - Math.floor(totalTaxPaise / 2)) / 100);
+    const igstAmount = supplyCtx.supplyType === 'INTER_STATE' ? totalTax : 0;
 
     const invIns = await client.query(
       `
       INSERT INTO sales_invoices (
-        invoice_number, source_type, source_id, branch_id, cashier_user_id, customer_id,
-        subtotal, discount_amount, taxable_amount, tax_amount, extra_charges, grand_total,
+        invoice_number, document_type, series_prefix, financial_year, sac_code,
+        source_type, source_id, branch_id, cashier_user_id, customer_id,
+        supply_type, place_of_supply, place_of_supply_code,
+        subtotal, discount_amount, taxable_amount, tax_amount,
+        cgst_amount, sgst_amount, igst_amount,
+        extra_charges, grand_total,
         paid_amount, change_amount, payment_status, status, notes, billed_at
       )
-      VALUES ($1, 'CATERING', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, 'COMPLETED', $14, NOW())
+      VALUES ($1, 'TAX_INVOICE', $2, $3, $4, 'CATERING', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 0, $22, 'COMPLETED', $23, NOW())
       RETURNING *
       `,
       [
-        invoiceNumber, bk.id, bk.branch_id, user.id, bk.customer_id,
-        bk.subtotal, bk.discount_amount, taxableAmount, bk.tax_amount, extraCharges, bk.total_amount,
-        bk.paid_amount, bk.payment_status, `Catering Booking ${bk.booking_number}`,
+        invoiceNumber, seriesPrefix, financialYear, sacCode,
+        bk.id, bk.branch_id, user.id, bk.customer_id,
+        supplyCtx.supplyType, supplyCtx.placeOfSupply, supplyCtx.placeOfSupplyCode,
+        bk.subtotal, bk.discount_amount, taxableAmount, totalTax,
+        cgstAmount, sgstAmount, igstAmount,
+        extraCharges, bk.total_amount,
+        bk.paid_amount, bk.payment_status, `Catering Booking ${bk.booking_number} (SAC ${sacCode})`,
       ]
     );
     const invoice = invIns.rows[0];
 
     for (const item of itemsRes.rows) {
       const itemTaxable = roundMoney(Number(item.unit_price) * Number(item.quantity) - Number(item.discount_amount));
+      const gst = computeGstSplit({
+        taxableAmount: itemTaxable,
+        taxPercent: Number(item.tax_percent),
+        supplyType: supplyCtx.supplyType,
+      });
       await client.query(
         `
         INSERT INTO sales_invoice_items (
-          invoice_id, product_id, product_name, product_code, unit,
+          invoice_id, product_id, product_name, product_code, hsn_sac_code, unit,
           quantity, unit_price, discount_percent, discount_amount,
-          taxable_amount, tax_percent, tax_amount, line_total
+          taxable_amount, tax_percent,
+          cgst_percent, sgst_percent, igst_percent,
+          cgst_amount, sgst_amount, igst_amount,
+          tax_amount, line_total
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
         `,
         [
-          invoice.id, item.product_id, item.item_name, item.item_code, item.unit,
+          invoice.id, item.product_id, item.item_name, item.item_code, sacCode, item.unit,
           item.quantity, item.unit_price, item.discount_amount,
-          itemTaxable, item.tax_percent, item.tax_amount, item.line_total,
+          itemTaxable, item.tax_percent,
+          gst.cgstPercent, gst.sgstPercent, gst.igstPercent,
+          gst.cgstAmount, gst.sgstAmount, gst.igstAmount,
+          item.tax_amount, item.line_total,
         ]
       );
 
@@ -1473,6 +1546,75 @@ async function getDashboardReport(filters = {}) {
   };
 }
 
+async function getAdvanceReceipt(bookingId, paymentId) {
+  const bkId = parsePositiveInt(bookingId);
+  const pId = parsePositiveInt(paymentId);
+  if (!bkId || !pId) throw new AppError(400, 'Valid booking ID and payment ID are required.');
+
+  const payRes = await query(
+    `
+    SELECT cp.*, pm.method_name, u.full_name AS received_by_name,
+           bk.booking_number, bk.event_type, bk.event_date, bk.delivery_time, bk.guest_count,
+           bk.event_location, bk.delivery_address, bk.total_amount, bk.paid_amount, bk.balance_amount,
+           bk.sac_code,
+           b.branch_name, b.address AS branch_address, b.gstin AS branch_gstin, b.fssai_no AS branch_fssai,
+           c.full_name AS customer_name, c.phone AS customer_phone, c.billing_address AS customer_address, c.gstin AS customer_gstin
+    FROM catering_payments cp
+    JOIN catering_bookings bk ON bk.id = cp.booking_id
+    JOIN payment_methods pm ON pm.id = cp.payment_method_id
+    JOIN branches b ON b.id = bk.branch_id
+    JOIN customers c ON c.id = bk.customer_id
+    LEFT JOIN users u ON u.id = cp.received_by
+    WHERE cp.booking_id = $1 AND cp.id = $2
+    `,
+    [bkId, pId]
+  );
+  if (payRes.rows.length === 0) {
+    throw new AppError(404, 'Recorded catering payment not found.');
+  }
+  const r = payRes.rows[0];
+  const compRes = await query('SELECT legal_name, trade_name, gstin, fssai_no, registered_address, phone FROM company_profile WHERE id = 1');
+  const company = compRes.rows[0] || null;
+
+  return {
+    receiptNumber: r.payment_reference,
+    paymentDate: r.payment_date,
+    paymentType: r.payment_type,
+    paymentMethodCode: r.payment_method_code,
+    paymentMethodName: r.method_name,
+    referenceNumber: r.reference_number,
+    amountReceived: Number(r.amount),
+    receivedByName: r.received_by_name,
+    notes: r.notes,
+    booking: {
+      bookingNumber: r.booking_number,
+      eventType: r.event_type,
+      eventDate: r.event_date,
+      deliveryTime: r.delivery_time,
+      guestCount: r.guest_count,
+      eventLocation: r.event_location,
+      deliveryAddress: r.delivery_address,
+      sacCode: r.sac_code || '996334',
+      totalAmount: Number(r.total_amount),
+      paidAmount: Number(r.paid_amount),
+      balanceAmount: Number(r.balance_amount),
+    },
+    customer: {
+      fullName: r.customer_name,
+      phone: r.customer_phone,
+      address: r.customer_address,
+      gstin: r.customer_gstin,
+    },
+    branch: {
+      branchName: r.branch_name,
+      address: r.branch_address || company?.registered_address,
+      gstin: r.branch_gstin || company?.gstin,
+      fssaiNo: r.branch_fssai || company?.fssai_no,
+    },
+    company,
+  };
+}
+
 module.exports = {
   createEnquiry,
   listEnquiries,
@@ -1491,6 +1633,7 @@ module.exports = {
   getBookingById,
   updateBookingStatus,
   recordBookingPayment,
+  getAdvanceReceipt,
   updatePreparation,
   dispatchBooking,
   updateDelivery,

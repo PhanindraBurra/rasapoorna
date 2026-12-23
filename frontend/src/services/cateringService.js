@@ -36,6 +36,7 @@ export const cateringService = {
   getBooking: (id) => api.get(`/catering/bookings/${id}`),
   updateBookingStatus: (id, payload) => api.patch(`/catering/bookings/${id}/status`, payload),
   recordPayment: (id, payload) => api.post(`/catering/bookings/${id}/payments`, payload),
+  getAdvanceReceipt: (id, paymentId) => api.get(`/catering/bookings/${id}/payments/${paymentId}/receipt`),
   updatePreparation: (id, items) => api.patch(`/catering/bookings/${id}/preparation`, { items }),
   dispatchBooking: (id, payload) => api.post(`/catering/bookings/${id}/dispatch`, payload),
   updateDelivery: (id, payload) => api.patch(`/catering/bookings/${id}/delivery`, payload),

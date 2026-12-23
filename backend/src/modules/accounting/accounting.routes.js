@@ -38,9 +38,12 @@ router.post('/payment-vouchers', requirePermission('accounting:vouchers'), accou
 router.get('/payment-vouchers', requirePermission('accounting:view'), accountingController.listPaymentVouchers);
 router.post('/receipt-vouchers', requirePermission('accounting:vouchers'), accountingController.createReceiptVoucher);
 router.get('/receipt-vouchers', requirePermission('accounting:view'), accountingController.listReceiptVouchers);
+router.post('/contra-vouchers', requirePermission('accounting:contra'), accountingController.createContraVoucher);
+router.get('/contra-vouchers', requirePermission('accounting:view'), accountingController.listContraVouchers);
 
 // Receivables & Payables
 router.get('/customer-outstanding', requirePermission('accounting:view'), accountingController.getCustomerOutstanding);
+router.post('/customer-payments', requirePermission('accounting:vouchers'), accountingController.recordCustomerPayment);
 router.get('/supplier-outstanding', requirePermission('accounting:view'), accountingController.getSupplierOutstanding);
 router.post('/supplier-payments', requirePermission('accounting:vouchers'), accountingController.recordSupplierPayment);
 
@@ -53,8 +56,10 @@ router.get('/bank-reconciliations', requirePermission('accounting:view'), accoun
 router.get('/reports/trial-balance', requirePermission('accounting:reports'), accountingController.getTrialBalance);
 router.get('/reports/profit-loss', requirePermission('accounting:reports'), accountingController.getProfitAndLoss);
 router.get('/reports/balance-sheet', requirePermission('accounting:reports'), accountingController.getBalanceSheet);
+router.get('/reports/day-book', requirePermission('accounting:reports'), accountingController.getDayBook);
 router.get('/reports/cash-book', requirePermission('accounting:reports'), accountingController.getCashBook);
 router.get('/reports/bank-book', requirePermission('accounting:reports'), accountingController.getBankBook);
+router.get('/reports/customer-ledger/:customerId', requirePermission('accounting:reports'), accountingController.getCustomerPartyLedger);
 router.get('/reports/expenses', requirePermission('accounting:reports'), accountingController.getExpenseReport);
 router.get('/reports/customer-outstanding', requirePermission('accounting:reports'), accountingController.getCustomerOutstanding);
 router.get('/reports/supplier-outstanding', requirePermission('accounting:reports'), accountingController.getSupplierOutstanding);

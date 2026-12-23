@@ -10,7 +10,7 @@ import ToastContainer from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { posService, customerService } from '../services/posService';
 import { metaService } from '../services/metaService';
-import { formatDateTime } from '../utils/validation';
+import { formatDate, formatDateTime, amountToWordsINR } from '../utils/validation';
 
 function fmt(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -21,6 +21,7 @@ export default function PosPage() {
   const canCancel = hasPermission('pos:bill_cancel');
   const canReturn = hasPermission('pos:return_process');
   const canReviewSession = hasPermission('pos:session_review');
+  const canReopenSession = hasPermission('pos:session_reopen');
   const isAllBranchUser = hasPermission('branch:access_all') || hasPermission('pos:view_all_branches');
 
   const [tab, setTab] = useState('billing'); // billing | held | bills | sessions
@@ -66,6 +67,9 @@ export default function PosPage() {
   const [closeSessionModal, setCloseSessionModal] = useState(false);
   const [actualCash, setActualCash] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
+  const [denoms, setDenoms] = useState({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', 5: '', 2: '', 1: '', coins: '' });
+  const [printFormat, setPrintFormat] = useState('80mm'); // '80mm' | 'a4'
+  const [placeOfSupply, setPlaceOfSupply] = useState('Andhra Pradesh');
 
   const [paymentModal, setPaymentModal] = useState(false);
   const [payments, setPayments] = useState([{ methodCode: 'CASH', amount: '', referenceNumber: '' }]);
@@ -356,6 +360,7 @@ export default function PosPage() {
         customer_id: selectedCustomerId ? Number(selectedCustomerId) : null,
         held_bill_id: activeHeldBillId,
         idempotency_key: idempotencyRef.current,
+        place_of_supply: placeOfSupply,
         cart_discount_amount: Number(cartDiscount) || 0,
         items: cart.map((i) => ({
           product_id: i.productId,
@@ -397,18 +402,27 @@ export default function PosPage() {
     }
   };
 
+  const denomTotal = [500, 200, 100, 50, 20, 10, 5, 2, 1].reduce(
+    (sum, d) => sum + d * (Math.max(0, Math.floor(Number(denoms[d]) || 0))),
+    0
+  ) + (Math.max(0, Number(denoms.coins) || 0));
+  const hasDenomInput = Object.values(denoms).some((v) => v !== '' && Number(v) > 0);
+
   const handleCloseSession = async (e) => {
     e.preventDefault();
     if (!dashboard?.currentSession) return;
     try {
+      const effectiveActual = hasDenomInput ? denomTotal : Number(actualCash);
       await posService.closeSession(dashboard.currentSession.id, {
-        actual_cash: Number(actualCash),
+        actual_cash: effectiveActual,
+        denomination_json: hasDenomInput ? denoms : undefined,
         closing_notes: closingNotes,
       });
       setCloseSessionModal(false);
       setActualCash('');
       setClosingNotes('');
-      pushToast('POS session closed.');
+      setDenoms({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', 5: '', 2: '', 1: '', coins: '' });
+      pushToast('POS session closed with denomination tally.');
       loadDashboard();
       if (tab === 'sessions') loadSessions();
     } catch (err) {
@@ -814,13 +828,27 @@ export default function PosPage() {
                     </td>
                     <td><span className={`badge ${s.status === 'OPEN' ? 'badge-success' : s.status === 'REVIEWED' ? 'badge-brand' : 'badge-neutral'}`}>{s.status}</span></td>
                     <td className="text-right">
-                      {canReviewSession && s.status === 'CLOSED' && (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
-                          await posService.reviewSession(s.id);
-                          pushToast('Session reviewed.');
-                          loadSessions();
-                        }}><CheckCircle2 size={14} /> Review</button>
-                      )}
+                      <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
+                        {canReviewSession && s.status === 'CLOSED' && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
+                            await posService.reviewSession(s.id);
+                            pushToast('Session reviewed.');
+                            loadSessions();
+                          }}><CheckCircle2 size={14} /> Review</button>
+                        )}
+                        {canReopenSession && ['CLOSED', 'REVIEWED'].includes(s.status) && (
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+                            const reason = window.prompt('Enter reason to reopen this closed POS session:');
+                            if (!reason || !reason.trim()) return;
+                            try {
+                              await posService.reopenSession(s.id, reason.trim());
+                              pushToast('Session reopened with audit log.');
+                              loadSessions();
+                              loadDashboard();
+                            } catch (err) { pushToast(err.message, 'error'); }
+                          }}><RotateCcw size={13} /> Reopen</button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -844,7 +872,7 @@ export default function PosPage() {
         </form>
       </Modal>
 
-      <Modal isOpen={closeSessionModal} onClose={() => setCloseSessionModal(false)} title="Close POS Day Session" size="sm"
+      <Modal isOpen={closeSessionModal} onClose={() => setCloseSessionModal(false)} title="Close POS Day Session"
         footer={<>
           <button type="button" className="btn btn-secondary" onClick={() => setCloseSessionModal(false)}>Cancel</button>
           <button type="submit" form="close-sess-form" className="btn btn-danger">Close Session</button>
@@ -852,16 +880,39 @@ export default function PosPage() {
         {activeSession && (
           <form id="close-sess-form" className="form-stack" onSubmit={handleCloseSession}>
             <div className="alert alert-info" style={{ flexDirection: 'column', gap: 4 }}>
-              <div><strong>Opening Cash:</strong> {fmt(activeSession.openingCash)}</div>
+              <div><strong>Opening Cash:</strong> {fmt(activeSession.openingCash)} · <strong>Bills:</strong> {activeSession.completedBillCount}</div>
               <div><strong>Cash / UPI / Card Sales:</strong> {fmt(activeSession.totalCashSales)} / {fmt(activeSession.totalUpiSales)} / {fmt(activeSession.totalCardSales)}</div>
-              <div><strong>Refunds:</strong> {fmt(activeSession.totalRefunds)} · <strong>Bills:</strong> {activeSession.completedBillCount}</div>
-              <div><strong>Expected Drawer Cash:</strong> {fmt(activeSession.expectedCash)}</div>
+              <div><strong>Refunds:</strong> {fmt(activeSession.totalRefunds)} · <strong>Expected Drawer Cash:</strong> {fmt(activeSession.expectedCash)}</div>
+            </div>
+            <div>
+              <strong style={{ fontSize: '0.84rem', display: 'block', marginBottom: 6 }}>Indian Currency Denomination Count</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                {[500, 200, 100, 50, 20, 10, 5, 2, 1].map((d) => (
+                  <div key={d} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                    <span style={{ width: 42, fontWeight: 600 }}>₹{d}</span>
+                    <input type="number" min="0" step="1" className="input" style={{ padding: '4px 8px' }} placeholder="Qty"
+                      value={denoms[d]} onChange={(e) => setDenoms((p) => ({ ...p, [d]: e.target.value }))} />
+                    <span style={{ width: 72, textAlign: 'right', color: 'var(--text-muted)' }}>{fmt(d * (Number(denoms[d]) || 0))}</span>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                  <span style={{ width: 42, fontWeight: 600 }}>Coins</span>
+                  <input type="number" min="0" step="0.5" className="input" style={{ padding: '4px 8px' }} placeholder="₹"
+                    value={denoms.coins} onChange={(e) => setDenoms((p) => ({ ...p, coins: e.target.value }))} />
+                  <span style={{ width: 72, textAlign: 'right', color: 'var(--text-muted)' }}>{fmt(Number(denoms.coins) || 0)}</span>
+                </div>
+              </div>
             </div>
             <div className="field">
-              <label className="field-label">Actual Cash Counted (₹)</label>
-              <input type="number" min="0" step="0.01" className="input" value={actualCash} onChange={(e) => setActualCash(e.target.value)} required />
-              {actualCash !== '' && (
-                <span className="field-hint">Difference: {fmt(Number(actualCash) - Number(activeSession.expectedCash || 0))}</span>
+              <label className="field-label">{hasDenomInput ? 'Total Physical Cash (from Denomination Count)' : 'Actual Cash Counted (₹)'}</label>
+              <input type="number" min="0" step="0.01" className="input"
+                value={hasDenomInput ? denomTotal.toFixed(2) : actualCash}
+                onChange={(e) => setActualCash(e.target.value)}
+                readOnly={hasDenomInput} required={!hasDenomInput} />
+              {(hasDenomInput || actualCash !== '') && (
+                <span className="field-hint">
+                  Variance: <strong>{fmt((hasDenomInput ? denomTotal : Number(actualCash)) - Number(activeSession.expectedCash || 0))}</strong>
+                </span>
               )}
             </div>
             <div className="field">
@@ -883,6 +934,14 @@ export default function PosPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: 12, background: 'var(--brand-primary-soft)', borderRadius: 10 }}>
             <strong>Total Payable</strong>
             <strong className="money" style={{ fontSize: '1.25rem', color: 'var(--brand-primary)' }}>{fmt(totals.grandTotal)}</strong>
+          </div>
+          <div className="field">
+            <label className="field-label">Place of Supply (determines CGST+SGST vs IGST)</label>
+            <select className="select" value={placeOfSupply} onChange={(e) => setPlaceOfSupply(e.target.value)}>
+              {['Andhra Pradesh', 'Telangana', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Delhi'].map((st) => (
+                <option key={st} value={st}>{st} {st === 'Andhra Pradesh' ? '(Intra-State: CGST+SGST)' : '(Inter-State: IGST)'}</option>
+              ))}
+            </select>
           </div>
 
           {payments.map((p, idx) => (
@@ -929,25 +988,33 @@ export default function PosPage() {
 
       <Modal isOpen={Boolean(receiptModal)} onClose={() => setReceiptModal(null)} title={`Invoice ${receiptModal?.invoiceNumber || ''}`}
         footer={<>
+          <div style={{ display: 'flex', gap: 6, marginRight: 'auto' }}>
+            <button type="button" className={`btn btn-sm ${printFormat === '80mm' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setPrintFormat('80mm')}>80mm Thermal</button>
+            <button type="button" className={`btn btn-sm ${printFormat === 'a4' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setPrintFormat('a4')}>A4 Tax Invoice</button>
+          </div>
           <button type="button" className="btn btn-secondary" onClick={() => setReceiptModal(null)}>Close</button>
           <button type="button" className="btn btn-primary" onClick={() => handleReprint(receiptModal)}>
-            <Printer size={16} /> Print Receipt
+            <Printer size={16} /> Print ({printFormat.toUpperCase()})
           </button>
         </>}>
         {receiptModal && (
-          <div className="receipt-paper">
+          <div className={printFormat === '80mm' ? 'receipt-paper' : 'invoice-a4-paper'} style={printFormat === '80mm' ? { maxWidth: 320, margin: '0 auto' } : { padding: 14, border: '1px solid var(--border-color)', borderRadius: 8 }}>
             <div className="receipt-header">
-              <h4>Rasapoorna Foods Pvt. Ltd.</h4>
-              <div>{receiptModal.branchName}{receiptModal.posCounterName ? ` · ${receiptModal.posCounterName}` : ''}</div>
-              <div>Invoice: <strong>{receiptModal.invoiceNumber}</strong> · {formatDateTime(receiptModal.billedAt)}</div>
-              <div>Cashier: {receiptModal.cashierName} · Customer: {receiptModal.customerName}</div>
+              <h4>{receiptModal.company?.legal_name || 'Rasapoorna Foods Pvt. Ltd.'}</h4>
+              <div style={{ fontSize: '0.78rem' }}>{receiptModal.branchName}{receiptModal.posCounterName ? ` · ${receiptModal.posCounterName}` : ''}</div>
+              {receiptModal.branchAddress && <div style={{ fontSize: '0.74rem' }}>{receiptModal.branchAddress}</div>}
+              <div style={{ fontSize: '0.74rem' }}>GSTIN: {receiptModal.branchGstin || receiptModal.company?.gstin || '—'} · FSSAI: {receiptModal.branchFssai || receiptModal.company?.fssai_no || '—'}</div>
+              <div style={{ marginTop: 4 }}><strong>{receiptModal.sourceType === 'CATERING' ? 'TAX INVOICE (SAC 996334)' : 'TAX INVOICE'}: {receiptModal.invoiceNumber}</strong></div>
+              <div style={{ fontSize: '0.76rem' }}>{formatDateTime(receiptModal.billedAt)} · {receiptModal.supplyType} · POS: {receiptModal.placeOfSupply}</div>
+              <div style={{ fontSize: '0.76rem' }}>Customer: {receiptModal.customerName}{receiptModal.customerGstin ? ` · GSTIN: ${receiptModal.customerGstin}` : ''}</div>
             </div>
-            <table className="data-table" style={{ fontSize: '0.8rem' }}>
-              <thead><tr><th>Item</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
+            <table className="data-table" style={{ fontSize: printFormat === '80mm' ? '0.72rem' : '0.8rem' }}>
+              <thead><tr><th>Item</th>{printFormat === 'a4' && <th>HSN/SAC</th>}<th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
               <tbody>
                 {receiptModal.items.map((it) => (
                   <tr key={it.id}>
                     <td>{it.productName}</td>
+                    {printFormat === 'a4' && <td>{it.hsnSacCode || receiptModal.sacCode || '—'}</td>}
                     <td className="text-right">{it.quantity}</td>
                     <td className="text-right money">{fmt(it.unitPrice)}</td>
                     <td className="text-right money">{fmt(it.taxAmount)}</td>
@@ -956,14 +1023,26 @@ export default function PosPage() {
                 ))}
               </tbody>
             </table>
-            <div className="totals-box" style={{ background: 'transparent' }}>
+            <div className="totals-box" style={{ background: 'transparent', fontSize: printFormat === '80mm' ? '0.76rem' : '0.84rem' }}>
               <div className="totals-row"><span>Subtotal</span><span className="money">{fmt(receiptModal.subtotal)}</span></div>
               <div className="totals-row"><span>Discount</span><span className="money">-{fmt(receiptModal.discountAmount)}</span></div>
-              <div className="totals-row"><span>GST Tax</span><span className="money">{fmt(receiptModal.taxAmount)}</span></div>
+              <div className="totals-row"><span>Taxable Value</span><span className="money">{fmt(receiptModal.taxableAmount)}</span></div>
+              {receiptModal.supplyType === 'INTER_STATE' ? (
+                <div className="totals-row"><span>IGST</span><span className="money">{fmt(receiptModal.igstAmount)}</span></div>
+              ) : (
+                <>
+                  <div className="totals-row"><span>CGST</span><span className="money">{fmt(receiptModal.cgstAmount || receiptModal.taxAmount / 2)}</span></div>
+                  <div className="totals-row"><span>SGST</span><span className="money">{fmt(receiptModal.sgstAmount || receiptModal.taxAmount / 2)}</span></div>
+                </>
+              )}
               <div className="totals-row grand"><span>Grand Total</span><span className="money">{fmt(receiptModal.grandTotal)}</span></div>
-              <div className="totals-row"><span>Payments</span><span>{receiptModal.payments.map((p) => `${p.paymentMethodCode}: ${fmt(p.amount)}`).join(', ')}</span></div>
+              <div style={{ fontSize: '0.74rem', marginTop: 4, fontStyle: 'italic' }}>{amountToWordsINR(receiptModal.grandTotal)}</div>
+              <div className="totals-row"><span>Paid</span><span>{fmt(receiptModal.paidAmount)} ({receiptModal.paymentStatus})</span></div>
+              {receiptModal.balanceDue > 0 && <div className="totals-row" style={{ color: 'var(--danger-text)' }}><strong>Balance Due (1100 AR)</strong><strong>{fmt(receiptModal.balanceDue)}</strong></div>}
               {receiptModal.changeAmount > 0 && <div className="totals-row"><span>Change Returned</span><span className="money">{fmt(receiptModal.changeAmount)}</span></div>}
+              <div className="totals-row"><span>Mode</span><span>{receiptModal.payments.map((p) => `${p.paymentMethodCode}: ${fmt(p.amount)}`).join(', ')}</span></div>
             </div>
+            <div style={{ textAlign: 'center', fontSize: '0.7rem', marginTop: 8, color: '#666' }}>{receiptModal.company?.invoice_footer || 'Thank you for visiting Rasapoorna Foods!'}</div>
           </div>
         )}
       </Modal>

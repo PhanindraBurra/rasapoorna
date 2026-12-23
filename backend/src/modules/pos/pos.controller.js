@@ -81,6 +81,15 @@ async function closeSession(req, res, next) {
   }
 }
 
+async function reopenSession(req, res, next) {
+  try {
+    const session = await posService.reopenSession(req.params.id, req.body?.reason, req.user, req.ip);
+    return sendSuccess(res, 200, 'POS session reopened.', { session });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function listSessions(req, res, next) {
   try {
     const sessions = await posService.listSessions(req.user, req.query);
@@ -227,6 +236,7 @@ module.exports = {
   openSession,
   getCurrentSession,
   closeSession,
+  reopenSession,
   listSessions,
   reviewSession,
   createBill,

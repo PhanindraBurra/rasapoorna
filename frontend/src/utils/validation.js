@@ -39,3 +39,35 @@ export function formatDate(isoString) {
     year: 'numeric',
   });
 }
+
+export function formatMoney(val) {
+  const n = Number(val || 0);
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function amountToWordsINR(amount) {
+  const num = Math.round(Math.abs(Number(amount || 0)) * 100);
+  const rupees = Math.floor(num / 100);
+  const paise = num % 100;
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  const twoDigits = (n) => (n < 20 ? ones[n] : `${tens[Math.floor(n / 10)]}${n % 10 ? ` ${ones[n % 10]}` : ''}`);
+  const convert = (n) => {
+    if (n === 0) return 'Zero';
+    let out = '';
+    const cr = Math.floor(n / 10000000);
+    if (cr) { out += `${convert(cr)} Crore `; n %= 10000000; }
+    const lk = Math.floor(n / 100000);
+    if (lk) { out += `${twoDigits(lk)} Lakh `; n %= 100000; }
+    const th = Math.floor(n / 1000);
+    if (th) { out += `${twoDigits(th)} Thousand `; n %= 1000; }
+    const hu = Math.floor(n / 100);
+    if (hu) { out += `${ones[hu]} Hundred `; n %= 100; }
+    if (n) out += `${twoDigits(n)} `;
+    return out.trim();
+  };
+  let res = `Rupees ${convert(rupees)}`;
+  if (paise > 0) res += ` and ${twoDigits(paise)} Paise`;
+  return `${res} Only`;
+}

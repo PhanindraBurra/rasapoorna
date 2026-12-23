@@ -240,3 +240,4 @@ describe('Module 5: Stock Transfers & Vehicles End-to-End', () => {
     assert.ok(csv.text.startsWith('Trip Date,Transfer #'));
   });
 });
+

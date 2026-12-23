@@ -11,6 +11,7 @@ import InventoryPage from './pages/InventoryPage';
 import ProductionPage from './pages/ProductionPage';
 import BarcodesPage from './pages/BarcodesPage';
 import TransfersPage from './pages/TransfersPage';
+import GstReportsPage from './pages/GstReportsPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 
 export default function App() {
@@ -88,6 +89,14 @@ export default function App() {
             element={
               <ProtectedRoute requiredPermission="transfers:view">
                 <TransfersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/gst-reports"
+            element={
+              <ProtectedRoute requiredPermission="gst:view">
+                <GstReportsPage />
               </ProtectedRoute>
             }
           />

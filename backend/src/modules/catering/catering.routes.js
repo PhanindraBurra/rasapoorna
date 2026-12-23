@@ -37,6 +37,7 @@ router.patch('/bookings/:id/status', requirePermission('catering:manage'), cater
 // Payments
 router.post('/bookings/:id/payments', requirePermission('catering:payments'), cateringController.recordPayment);
 router.get('/bookings/:id/payments', requirePermission('catering:view'), cateringController.getPayments);
+router.get('/bookings/:id/payments/:paymentId/receipt', requirePermission('catering:view'), cateringController.getAdvanceReceipt);
 
 // Preparation & Delivery
 router.get('/bookings/:id/preparation', requirePermission('catering:view'), cateringController.getPreparation);

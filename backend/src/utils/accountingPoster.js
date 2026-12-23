@@ -33,6 +33,9 @@ function normalizeAndValidateLines(lines = []) {
     .map((l) => ({
       accountId: l.accountId,
       branchId: l.branchId || null,
+      posCounterId: l.posCounterId || null,
+      customerId: l.customerId || null,
+      supplierId: l.supplierId || null,
       debit: roundMoney(l.debit || 0),
       credit: roundMoney(l.credit || 0),
       description: l.description || null,
@@ -136,11 +139,22 @@ async function postJournalEntry(
     await client.query(
       `
       INSERT INTO journal_entry_lines (
-        journal_entry_id, account_id, branch_id, debit_amount, credit_amount, line_description
+        journal_entry_id, account_id, branch_id, pos_counter_id, customer_id, supplier_id,
+        debit_amount, credit_amount, line_description
       )
-      VALUES ($1, $2, $3, $4, $5, $6)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `,
-      [journalId, line.accountId, line.branchId || branchId, line.debit, line.credit, line.description]
+      [
+        journalId,
+        line.accountId,
+        line.branchId || branchId,
+        line.posCounterId || null,
+        line.customerId || null,
+        line.supplierId || null,
+        line.debit,
+        line.credit,
+        line.description,
+      ]
     );
   }
 
@@ -184,6 +198,9 @@ async function reverseJournalEntryById(client, { journalId, reason, userId }) {
   const reversedLines = linesRes.rows.map((l) => ({
     accountId: l.account_id,
     branchId: l.branch_id,
+    posCounterId: l.pos_counter_id || null,
+    customerId: l.customer_id || null,
+    supplierId: l.supplier_id || null,
     debit: roundMoney(l.credit_amount),
     credit: roundMoney(l.debit_amount),
     description: `Reversal of ${orig.journal_number}: ${l.line_description || ''}`.trim(),
@@ -219,11 +236,12 @@ async function reverseJournalEntryById(client, { journalId, reason, userId }) {
     await client.query(
       `
       INSERT INTO journal_entry_lines (
-        journal_entry_id, account_id, branch_id, debit_amount, credit_amount, line_description
+        journal_entry_id, account_id, branch_id, pos_counter_id, customer_id, supplier_id,
+        debit_amount, credit_amount, line_description
       )
-      VALUES ($1, $2, $3, $4, $5, $6)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `,
-      [revIns.rows[0].id, rl.accountId, rl.branchId, rl.debit, rl.credit, rl.description]
+      [revIns.rows[0].id, rl.accountId, rl.branchId, rl.posCounterId, rl.customerId, rl.supplierId, rl.debit, rl.credit, rl.description]
     );
   }
 
@@ -240,26 +258,75 @@ async function reverseJournalEntryById(client, { journalId, reason, userId }) {
   return revIns.rows[0];
 }
 
+async function buildOutputTaxLines(client, { taxAmount, cgstAmount, sgstAmount, igstAmount, branchId, label, isDebit = false }) {
+  const cgst = roundMoney(cgstAmount || 0);
+  const sgst = roundMoney(sgstAmount || 0);
+  const igst = roundMoney(igstAmount || 0);
+  const total = roundMoney(taxAmount || 0);
+  const lines = [];
+
+  if (cgst > 0 || sgst > 0 || igst > 0) {
+    if (cgst > 0) {
+      lines.push({
+        accountId: await getAccountIdByCode(client, '2101'),
+        branchId,
+        [isDebit ? 'debit' : 'credit']: cgst,
+        description: `Output CGST - ${label}`,
+      });
+    }
+    if (sgst > 0) {
+      lines.push({
+        accountId: await getAccountIdByCode(client, '2102'),
+        branchId,
+        [isDebit ? 'debit' : 'credit']: sgst,
+        description: `Output SGST - ${label}`,
+      });
+    }
+    if (igst > 0) {
+      lines.push({
+        accountId: await getAccountIdByCode(client, '2103'),
+        branchId,
+        [isDebit ? 'debit' : 'credit']: igst,
+        description: `Output IGST - ${label}`,
+      });
+    }
+  } else if (total > 0) {
+    lines.push({
+      accountId: await getAccountIdByCode(client, '2100'),
+      branchId,
+      [isDebit ? 'debit' : 'credit']: total,
+      description: `Output GST - ${label}`,
+    });
+  }
+  return lines;
+}
+
 /**
  * Posts a completed POS bill journal entry.
+ * Routes CASH -> 1010 (tagged with posCounterId), CREDIT -> 1100 AR (tagged with customerId),
+ * UPI/CARD/BANK -> 1020, and splits GST into 2101/2102/2103.
  */
 async function postPosBillJournal(client, { invoice, payments, userId }) {
   const cashAccId = await getAccountIdByCode(client, '1010');
   const bankAccId = await getAccountIdByCode(client, '1020');
+  const arAccId = await getAccountIdByCode(client, '1100');
   const salesAccId = await getAccountIdByCode(client, '4010');
-  const taxAccId = await getAccountIdByCode(client, '2100');
 
   let cashDebit = 0;
   let bankDebit = 0;
+  let creditDebit = 0;
   let remainingChangePaise = toPaise(invoice.change_amount || 0);
 
   for (const p of payments) {
     let amtPaise = toPaise(p.amount);
-    if (String(p.payment_method_code).toUpperCase() === 'CASH') {
+    const code = String(p.payment_method_code).toUpperCase();
+    if (code === 'CASH') {
       const deducted = Math.min(amtPaise, remainingChangePaise);
       amtPaise -= deducted;
       remainingChangePaise -= deducted;
       cashDebit += amtPaise;
+    } else if (code === 'CREDIT') {
+      creditDebit += amtPaise;
     } else {
       bankDebit += amtPaise;
     }
@@ -270,6 +337,7 @@ async function postPosBillJournal(client, { invoice, payments, userId }) {
     lines.push({
       accountId: cashAccId,
       branchId: invoice.branch_id,
+      posCounterId: invoice.pos_counter_id || null,
       debit: roundMoney(cashDebit / 100),
       description: `Cash receipt - ${invoice.invoice_number}`,
     });
@@ -278,8 +346,18 @@ async function postPosBillJournal(client, { invoice, payments, userId }) {
     lines.push({
       accountId: bankAccId,
       branchId: invoice.branch_id,
+      posCounterId: invoice.pos_counter_id || null,
       debit: roundMoney(bankDebit / 100),
       description: `Digital payment receipt - ${invoice.invoice_number}`,
+    });
+  }
+  if (creditDebit > 0) {
+    lines.push({
+      accountId: arAccId,
+      branchId: invoice.branch_id,
+      customerId: invoice.customer_id || null,
+      debit: roundMoney(creditDebit / 100),
+      description: `Credit sale receivable - ${invoice.invoice_number}`,
     });
   }
 
@@ -288,18 +366,22 @@ async function postPosBillJournal(client, { invoice, payments, userId }) {
     lines.push({
       accountId: salesAccId,
       branchId: invoice.branch_id,
+      posCounterId: invoice.pos_counter_id || null,
       credit: revenueAmt,
       description: `POS Sales - ${invoice.invoice_number}`,
     });
   }
-  if (Number(invoice.tax_amount) > 0) {
-    lines.push({
-      accountId: taxAccId,
-      branchId: invoice.branch_id,
-      credit: roundMoney(invoice.tax_amount),
-      description: `Output GST - ${invoice.invoice_number}`,
-    });
-  }
+
+  const taxLines = await buildOutputTaxLines(client, {
+    taxAmount: invoice.tax_amount,
+    cgstAmount: invoice.cgst_amount,
+    sgstAmount: invoice.sgst_amount,
+    igstAmount: invoice.igst_amount,
+    branchId: invoice.branch_id,
+    label: invoice.invoice_number,
+    isDebit: false,
+  });
+  lines.push(...taxLines);
 
   return postJournalEntry(client, {
     entryDate: formatDateYMD(invoice.billed_at || new Date()),
@@ -314,34 +396,38 @@ async function postPosBillJournal(client, { invoice, payments, userId }) {
 }
 
 /**
- * Posts a POS sales return / refund journal entry.
+ * Posts a POS sales return / refund journal entry with CGST/SGST/IGST reversal.
  */
 async function postPosReturnJournal(client, { salesReturn, invoiceNumber, userId }) {
   const refundAssetCode = getPaymentAssetCode(salesReturn.refund_payment_method_code);
   const refundAccId = await getAccountIdByCode(client, refundAssetCode);
   const salesAccId = await getAccountIdByCode(client, '4010');
-  const taxAccId = await getAccountIdByCode(client, '2100');
 
   const lines = [];
   if (Number(salesReturn.subtotal) > 0) {
     lines.push({
       accountId: salesAccId,
       branchId: salesReturn.branch_id,
+      posCounterId: salesReturn.pos_counter_id || null,
       debit: roundMoney(salesReturn.subtotal),
       description: `Sales return - ${salesReturn.return_number} (${invoiceNumber})`,
     });
   }
-  if (Number(salesReturn.tax_amount) > 0) {
-    lines.push({
-      accountId: taxAccId,
-      branchId: salesReturn.branch_id,
-      debit: roundMoney(salesReturn.tax_amount),
-      description: `GST reversal on return - ${salesReturn.return_number}`,
-    });
-  }
+  const taxLines = await buildOutputTaxLines(client, {
+    taxAmount: salesReturn.tax_amount,
+    cgstAmount: salesReturn.cgst_amount,
+    sgstAmount: salesReturn.sgst_amount,
+    igstAmount: salesReturn.igst_amount,
+    branchId: salesReturn.branch_id,
+    label: salesReturn.return_number,
+    isDebit: true,
+  });
+  lines.push(...taxLines);
+
   lines.push({
     accountId: refundAccId,
     branchId: salesReturn.branch_id,
+    posCounterId: salesReturn.pos_counter_id || null,
     credit: roundMoney(salesReturn.refund_amount),
     description: `Refund paid (${salesReturn.refund_payment_method_code}) - ${salesReturn.return_number}`,
   });
@@ -370,12 +456,12 @@ async function postCateringPaymentJournal(client, { payment, booking, hasFinalIn
   const isRefund = payment.payment_type === 'REFUND';
   const lines = isRefund
     ? [
-        { accountId: counterAccId, branchId: booking.branch_id, debit: amt, description: `Catering refund - ${booking.booking_number}` },
+        { accountId: counterAccId, branchId: booking.branch_id, customerId: booking.customer_id || null, debit: amt, description: `Catering refund - ${booking.booking_number}` },
         { accountId: assetAccId, branchId: booking.branch_id, credit: amt, description: `Refund payout (${payment.payment_method_code}) - ${payment.payment_reference}` },
       ]
     : [
         { accountId: assetAccId, branchId: booking.branch_id, debit: amt, description: `Catering ${payment.payment_type.toLowerCase()} (${payment.payment_method_code}) - ${payment.payment_reference}` },
-        { accountId: counterAccId, branchId: booking.branch_id, credit: amt, description: `Catering payment - ${booking.booking_number}` },
+        { accountId: counterAccId, branchId: booking.branch_id, customerId: booking.customer_id || null, credit: amt, description: `Catering payment - ${booking.booking_number}` },
       ];
 
   return postJournalEntry(client, {
@@ -398,7 +484,6 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
   const advancesAccId = await getAccountIdByCode(client, '2200');
   const arAccId = await getAccountIdByCode(client, '1100');
   const incomeAccId = await getAccountIdByCode(client, '4020');
-  const taxAccId = await getAccountIdByCode(client, '2100');
 
   const grandTotal = roundMoney(invoice.grand_total);
   const applied = Math.min(grandTotal, roundMoney(advancesApplied || 0));
@@ -409,6 +494,7 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
     lines.push({
       accountId: advancesAccId,
       branchId: booking.branch_id,
+      customerId: booking.customer_id || null,
       debit: applied,
       description: `Customer advance applied - ${booking.booking_number}`,
     });
@@ -417,6 +503,7 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
     lines.push({
       accountId: arAccId,
       branchId: booking.branch_id,
+      customerId: booking.customer_id || null,
       debit: receivable,
       description: `Catering receivable - ${invoice.invoice_number}`,
     });
@@ -431,14 +518,16 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
       description: `Catering revenue - ${invoice.invoice_number}`,
     });
   }
-  if (Number(invoice.tax_amount) > 0) {
-    lines.push({
-      accountId: taxAccId,
-      branchId: booking.branch_id,
-      credit: roundMoney(invoice.tax_amount),
-      description: `Output GST - ${invoice.invoice_number}`,
-    });
-  }
+  const taxLines = await buildOutputTaxLines(client, {
+    taxAmount: invoice.tax_amount,
+    cgstAmount: invoice.cgst_amount,
+    sgstAmount: invoice.sgst_amount,
+    igstAmount: invoice.igst_amount,
+    branchId: booking.branch_id,
+    label: invoice.invoice_number,
+    isDebit: false,
+  });
+  lines.push(...taxLines);
 
   return postJournalEntry(client, {
     entryDate: formatDateYMD(invoice.billed_at || new Date()),
@@ -448,6 +537,41 @@ async function postCateringInvoiceJournal(client, { invoice, booking, advancesAp
     sourceId: invoice.id,
     branchId: booking.branch_id,
     lines,
+    userId,
+  });
+}
+
+/**
+ * Posts a customer AR collection payment (Dr Cash/Bank / Cr 1100 AR).
+ */
+async function postCustomerPaymentJournal(client, { payment, invoiceNumber, userId }) {
+  const assetAccId = await getAccountIdByCode(client, getPaymentAssetCode(payment.payment_method_code));
+  const arAccId = await getAccountIdByCode(client, '1100');
+  const amt = roundMoney(payment.amount);
+
+  return postJournalEntry(client, {
+    entryDate: formatDateYMD(payment.payment_date || new Date()),
+    referenceNumber: payment.payment_reference,
+    description: `Customer AR collection ${payment.payment_reference} for ${invoiceNumber}`,
+    sourceType: 'CUSTOMER_PAYMENT',
+    sourceId: payment.id,
+    branchId: payment.branch_id,
+    lines: [
+      {
+        accountId: assetAccId,
+        branchId: payment.branch_id,
+        posCounterId: payment.pos_counter_id || null,
+        debit: amt,
+        description: `Collected (${payment.payment_method_code}) - ${invoiceNumber}`,
+      },
+      {
+        accountId: arAccId,
+        branchId: payment.branch_id,
+        customerId: payment.customer_id,
+        credit: amt,
+        description: `AR settled - ${invoiceNumber}`,
+      },
+    ],
     userId,
   });
 }
@@ -695,6 +819,7 @@ module.exports = {
   postPosReturnJournal,
   postCateringPaymentJournal,
   postCateringInvoiceJournal,
+  postCustomerPaymentJournal,
   postPurchaseJournal,
   postOpeningStockJournal,
   postStockAdjustmentJournal,

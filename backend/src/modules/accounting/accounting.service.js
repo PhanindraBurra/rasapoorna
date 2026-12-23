@@ -7,6 +7,7 @@ const {
   normalizeAndValidateLines,
   postJournalEntry,
   reverseJournalEntryById,
+  postCustomerPaymentJournal,
   getAccountIdByCode,
 } = require('../../utils/accountingPoster');
 
@@ -1168,17 +1169,435 @@ async function getBalanceSheet({ toDate, branchId } = {}) {
   };
 }
 
-async function getAccountBook(accountCode, { fromDate, toDate, branchId } = {}) {
-  const conds = ["coa.account_code = $1", "je.status IN ('POSTED','REVERSED')"];
-  const params = [accountCode];
+async function getAccountBook(accountCode, { fromDate, toDate, branchId, posCounterId, cashierUserId } = {}) {
+  const baseConds = ['coa.account_code = $1', "je.status IN ('POSTED','REVERSED')"];
+  const baseParams = [accountCode];
+  if (parsePositiveInt(branchId)) {
+    baseParams.push(parsePositiveInt(branchId));
+    baseConds.push(`jel.branch_id = $${baseParams.length}`);
+  }
+  if (parsePositiveInt(posCounterId)) {
+    baseParams.push(parsePositiveInt(posCounterId));
+    baseConds.push(`jel.pos_counter_id = $${baseParams.length}`);
+  }
+  if (parsePositiveInt(cashierUserId)) {
+    baseParams.push(parsePositiveInt(cashierUserId));
+    baseConds.push(`je.created_by = $${baseParams.length}`);
+  }
+
+  let openingBalance = 0;
+  if (fromDate) {
+    const openParams = [...baseParams, fromDate];
+    const openRes = await query(
+      `
+      SELECT COALESCE(SUM(jel.debit_amount - jel.credit_amount), 0) AS opening
+      FROM journal_entry_lines jel
+      JOIN journal_entries je ON je.id = jel.journal_entry_id
+      JOIN chart_of_accounts coa ON coa.id = jel.account_id
+      WHERE ${baseConds.join(' AND ')} AND je.entry_date < $${openParams.length}
+      `,
+      openParams
+    );
+    openingBalance = roundMoney(openRes.rows[0].opening || 0);
+  }
+
+  const conds = [...baseConds];
+  const params = [...baseParams];
   if (fromDate) { params.push(fromDate); conds.push(`je.entry_date >= $${params.length}`); }
   if (toDate) { params.push(toDate); conds.push(`je.entry_date <= $${params.length}`); }
-  if (parsePositiveInt(branchId)) { params.push(parsePositiveInt(branchId)); conds.push(`jel.branch_id = $${params.length}`); }
 
   const res = await query(
     `
-    SELECT je.entry_date, je.journal_number, je.reference_number, je.description,
-           jel.line_description, jel.debit_amount, jel.credit_amount, b.branch_name
+    SELECT je.entry_date, je.journal_number, je.reference_number, je.description, je.source_type,
+           jel.line_description, jel.debit_amount, jel.credit_amount,
+           b.branch_name, pc.counter_name, u.full_name AS created_by_name
+    FROM journal_entry_lines jel
+    JOIN journal_entries je ON je.id = jel.journal_entry_id
+    JOIN chart_of_accounts coa ON coa.id = jel.account_id
+    LEFT JOIN branches b ON b.id = jel.branch_id
+    LEFT JOIN pos_counters pc ON pc.id = jel.pos_counter_id
+    LEFT JOIN users u ON u.id = je.created_by
+    WHERE ${conds.join(' AND ')}
+    ORDER BY je.entry_date ASC, je.id ASC, jel.id ASC
+    `,
+    params
+  );
+
+  let running = openingBalance;
+  const summary = {
+    openingBalance,
+    cashSales: 0,
+    cashCollections: 0,
+    cashExpenses: 0,
+    cashTransfersIn: 0,
+    cashTransfersOut: 0,
+    cashRefunds: 0,
+    totalIn: 0,
+    totalOut: 0,
+    closingBalance: openingBalance,
+  };
+
+  const entries = res.rows.map((r) => {
+    const received = roundMoney(r.debit_amount);
+    const paid = roundMoney(r.credit_amount);
+    running = roundMoney(running + received - paid);
+    summary.totalIn = roundMoney(summary.totalIn + received);
+    summary.totalOut = roundMoney(summary.totalOut + paid);
+
+    const st = String(r.source_type || '').toUpperCase();
+    if (st === 'POS_BILL') summary.cashSales = roundMoney(summary.cashSales + received - paid);
+    else if (st === 'CUSTOMER_PAYMENT' || st === 'CATERING_PAYMENT' || st === 'RECEIPT_VOUCHER') {
+      summary.cashCollections = roundMoney(summary.cashCollections + received);
+      summary.cashRefunds = roundMoney(summary.cashRefunds + paid);
+    } else if (st === 'EXPENSE' || st === 'PAYMENT_VOUCHER' || st === 'SUPPLIER_PAYMENT') {
+      summary.cashExpenses = roundMoney(summary.cashExpenses + paid);
+    } else if (st === 'CONTRA_VOUCHER') {
+      summary.cashTransfersIn = roundMoney(summary.cashTransfersIn + received);
+      summary.cashTransfersOut = roundMoney(summary.cashTransfersOut + paid);
+    } else if (st === 'POS_RETURN') {
+      summary.cashRefunds = roundMoney(summary.cashRefunds + paid);
+    }
+
+    return {
+      entryDate: r.entry_date,
+      journalNumber: r.journal_number,
+      referenceNumber: r.reference_number,
+      sourceType: r.source_type,
+      description: r.line_description || r.description,
+      branchName: r.branch_name,
+      counterName: r.counter_name,
+      createdByName: r.created_by_name,
+      received,
+      paid,
+      runningBalance: running,
+    };
+  });
+
+  summary.closingBalance = running;
+  return { openingBalance, entries, summary, closingBalance: running };
+}
+
+// ==================== Contra Vouchers (Cash <-> Bank / Bank <-> Bank) ====================
+async function createContraVoucher(body, user) {
+  const fromAccountId = parsePositiveInt(body.from_account_id);
+  const toAccountId = parsePositiveInt(body.to_account_id);
+  const amount = roundMoney(body.amount);
+  const voucherDate = normalizeString(body.voucher_date) || formatDateYMD();
+  const branchId = parsePositiveInt(body.branch_id) || user.branchId || null;
+  const posCounterId = parsePositiveInt(body.pos_counter_id) || null;
+  const narration = normalizeString(body.narration || body.description);
+  const idempotencyKey = normalizeString(body.idempotency_key) || null;
+
+  if (!fromAccountId || !toAccountId) {
+    throw new AppError(400, 'Both transferring (From) and receiving (To) accounts are required.');
+  }
+  if (fromAccountId === toAccountId) {
+    throw new AppError(400, 'From and To accounts cannot be the same.');
+  }
+  if (amount <= 0) {
+    throw new AppError(400, 'Transfer amount must be greater than zero.');
+  }
+  if (!narration) {
+    throw new AppError(400, 'Narration is required for a Contra Voucher.');
+  }
+
+  return withTransaction(async (client) => {
+    if (idempotencyKey) {
+      const dup = await client.query('SELECT * FROM contra_vouchers WHERE idempotency_key = $1', [idempotencyKey]);
+      if (dup.rows.length > 0) return dup.rows[0];
+    }
+
+    const accRes = await client.query(
+      'SELECT id, account_code, account_name, account_subtype, is_active FROM chart_of_accounts WHERE id = ANY($1::int[])',
+      [[fromAccountId, toAccountId]]
+    );
+    const accMap = new Map(accRes.rows.map((a) => [a.id, a]));
+    const fromAcc = accMap.get(fromAccountId);
+    const toAcc = accMap.get(toAccountId);
+
+    if (!fromAcc || !fromAcc.is_active || !toAcc || !toAcc.is_active) {
+      throw new AppError(400, 'Selected accounts must exist and be active.');
+    }
+    const allowedSubtypes = new Set(['CASH', 'BANK']);
+    if (!allowedSubtypes.has(fromAcc.account_subtype) || !allowedSubtypes.has(toAcc.account_subtype)) {
+      throw new AppError(400, 'Contra Vouchers are allowed only between CASH and BANK accounts.');
+    }
+
+    const voucherNumber = await nextSequenceNumber(client, 'CONTRA_VOUCHER', 'CN', 4);
+    const ins = await client.query(
+      `
+      INSERT INTO contra_vouchers (
+        voucher_number, voucher_date, from_account_id, to_account_id,
+        branch_id, pos_counter_id, amount, reference_number, narration,
+        idempotency_key, status, created_by
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'POSTED',$11)
+      RETURNING *
+      `,
+      [
+        voucherNumber, voucherDate, fromAccountId, toAccountId,
+        branchId, posCounterId, amount,
+        normalizeString(body.reference_number) || null, narration,
+        idempotencyKey, user.id,
+      ]
+    );
+    const cv = ins.rows[0];
+
+    const je = await postJournalEntry(client, {
+      entryDate: voucherDate,
+      referenceNumber: voucherNumber,
+      description: `Contra ${voucherNumber}: ${fromAcc.account_name} → ${toAcc.account_name}`,
+      sourceType: 'CONTRA_VOUCHER',
+      sourceId: cv.id,
+      branchId,
+      lines: [
+        {
+          accountId: toAccountId, branchId, posCounterId,
+          debit: amount,
+          description: `Received from ${fromAcc.account_name} (${narration})`,
+        },
+        {
+          accountId: fromAccountId, branchId, posCounterId,
+          credit: amount,
+          description: `Transferred to ${toAcc.account_name} (${narration})`,
+        },
+      ],
+      userId: user.id,
+    });
+
+    await client.query('UPDATE contra_vouchers SET journal_entry_id = $1 WHERE id = $2', [je.id, cv.id]);
+    return {
+      ...cv,
+      journal_entry_id: je.id,
+      journal_number: je.journal_number,
+      from_account_name: fromAcc.account_name,
+      to_account_name: toAcc.account_name,
+    };
+  });
+}
+
+async function listContraVouchers(filters = {}) {
+  const conds = [];
+  const params = [];
+  if (parsePositiveInt(filters.branch_id)) { params.push(parsePositiveInt(filters.branch_id)); conds.push(`cv.branch_id = $${params.length}`); }
+  if (filters.from_date) { params.push(filters.from_date); conds.push(`cv.voucher_date >= $${params.length}`); }
+  if (filters.to_date) { params.push(filters.to_date); conds.push(`cv.voucher_date <= $${params.length}`); }
+  const where = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+
+  const res = await query(
+    `
+    SELECT cv.*, fa.account_code AS from_code, fa.account_name AS from_account_name,
+           ta.account_code AS to_code, ta.account_name AS to_account_name,
+           b.branch_name, pc.counter_name, u.full_name AS created_by_name,
+           je.journal_number
+    FROM contra_vouchers cv
+    JOIN chart_of_accounts fa ON fa.id = cv.from_account_id
+    JOIN chart_of_accounts ta ON ta.id = cv.to_account_id
+    LEFT JOIN branches b ON b.id = cv.branch_id
+    LEFT JOIN pos_counters pc ON pc.id = cv.pos_counter_id
+    JOIN users u ON u.id = cv.created_by
+    LEFT JOIN journal_entries je ON je.id = cv.journal_entry_id
+    ${where}
+    ORDER BY cv.voucher_date DESC, cv.id DESC
+    LIMIT 100
+    `,
+    params
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    voucherNumber: r.voucher_number,
+    voucherDate: r.voucher_date,
+    fromAccountId: r.from_account_id,
+    fromAccountName: `${r.from_code} - ${r.from_account_name}`,
+    toAccountId: r.to_account_id,
+    toAccountName: `${r.to_code} - ${r.to_account_name}`,
+    branchName: r.branch_name,
+    counterName: r.counter_name,
+    amount: Number(r.amount),
+    referenceNumber: r.reference_number,
+    narration: r.narration,
+    status: r.status,
+    journalNumber: r.journal_number,
+    createdByName: r.created_by_name,
+  }));
+}
+
+// ==================== Customer AR Payment Collection ====================
+async function recordCustomerPayment(body, user) {
+  const invoiceId = parsePositiveInt(body.invoice_id);
+  const amount = roundMoney(body.amount);
+  const methodCode = normalizeString(body.payment_method_code || 'CASH').toUpperCase();
+  const idempotencyKey = normalizeString(body.idempotency_key) || null;
+  const paymentDate = normalizeString(body.payment_date) || formatDateYMD();
+  const posCounterId = parsePositiveInt(body.pos_counter_id) || user.posCounterId || null;
+
+  if (!invoiceId || amount <= 0) {
+    throw new AppError(400, 'Invoice ID and positive collection amount are required.');
+  }
+  if (methodCode === 'CREDIT') {
+    throw new AppError(400, 'Cannot collect a receivable using CREDIT payment method.');
+  }
+
+  return withTransaction(async (client) => {
+    if (idempotencyKey) {
+      const dup = await client.query('SELECT * FROM customer_payments WHERE idempotency_key = $1', [idempotencyKey]);
+      if (dup.rows.length > 0) return dup.rows[0];
+    }
+
+    const invRes = await client.query('SELECT * FROM sales_invoices WHERE id = $1 FOR UPDATE', [invoiceId]);
+    if (invRes.rows.length === 0) throw new AppError(404, 'Invoice not found.');
+    const inv = invRes.rows[0];
+    if (inv.status !== 'COMPLETED') throw new AppError(400, 'Cannot collect payment against a non-completed invoice.');
+    if (!inv.customer_id) throw new AppError(400, 'Invoice has no linked customer account.');
+
+    const balance = roundMoney(Number(inv.grand_total) - Number(inv.paid_amount));
+    if (balance <= 0.009) throw new AppError(400, 'This invoice is already fully paid.');
+    if (toPaise(amount) > toPaise(balance)) {
+      throw new AppError(400, `Collection (${amount.toFixed(2)}) exceeds customer balance (${balance.toFixed(2)}).`);
+    }
+
+    const pmRes = await client.query('SELECT * FROM payment_methods WHERE UPPER(method_code) = $1 AND is_active = TRUE', [methodCode]);
+    if (pmRes.rows.length === 0) throw new AppError(400, `Invalid payment method: ${methodCode}`);
+    const pm = pmRes.rows[0];
+
+    const payRef = await nextSequenceNumber(client, 'CUST_PAY', 'CPY', 4);
+    const ins = await client.query(
+      `
+      INSERT INTO customer_payments (
+        payment_reference, invoice_id, customer_id, branch_id, pos_counter_id,
+        payment_method_id, payment_method_code, amount, reference_number,
+        payment_date, notes, idempotency_key, received_by
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      RETURNING *
+      `,
+      [
+        payRef, inv.id, inv.customer_id, inv.branch_id, posCounterId,
+        pm.id, pm.method_code, amount, normalizeString(body.reference_number) || null,
+        paymentDate, normalizeString(body.notes) || null, idempotencyKey, user.id,
+      ]
+    );
+    const payment = ins.rows[0];
+
+    const newPaid = roundMoney(Number(inv.paid_amount) + amount);
+    const newPayStatus = toPaise(newPaid) >= toPaise(inv.grand_total) ? 'PAID' : 'PARTIALLY_PAID';
+    await client.query('UPDATE sales_invoices SET paid_amount = $1, payment_status = $2 WHERE id = $3', [newPaid, newPayStatus, inv.id]);
+
+    const je = await postCustomerPaymentJournal(client, {
+      payment,
+      invoiceNumber: inv.invoice_number,
+      userId: user.id,
+    });
+    await client.query('UPDATE customer_payments SET journal_entry_id = $1 WHERE id = $2', [je.id, payment.id]);
+
+    return {
+      ...payment,
+      invoice_number: inv.invoice_number,
+      new_paid_amount: newPaid,
+      new_balance: roundMoney(Number(inv.grand_total) - newPaid),
+      payment_status: newPayStatus,
+      journal_number: je.journal_number,
+    };
+  });
+}
+
+// ==================== Day Book (All Posted Journal Lines) ====================
+async function getDayBook({ fromDate, toDate, branchId, sourceType, accountId } = {}) {
+  const conds = ["je.status IN ('POSTED','REVERSED')"];
+  const params = [];
+  if (fromDate) { params.push(fromDate); conds.push(`je.entry_date >= $${params.length}`); }
+  if (toDate) { params.push(toDate); conds.push(`je.entry_date <= $${params.length}`); }
+  if (parsePositiveInt(branchId)) { params.push(parsePositiveInt(branchId)); conds.push(`jel.branch_id = $${params.length}`); }
+  if (sourceType) { params.push(String(sourceType).toUpperCase()); conds.push(`je.source_type = $${params.length}`); }
+  if (parsePositiveInt(accountId)) { params.push(parsePositiveInt(accountId)); conds.push(`jel.account_id = $${params.length}`); }
+
+  const res = await query(
+    `
+    SELECT je.id AS journal_id, je.journal_number, je.entry_date, je.reference_number,
+           je.source_type, je.description, je.status,
+           coa.account_code, coa.account_name,
+           b.branch_name,
+           jel.debit_amount, jel.credit_amount, jel.line_description
+    FROM journal_entry_lines jel
+    JOIN journal_entries je ON je.id = jel.journal_entry_id
+    JOIN chart_of_accounts coa ON coa.id = jel.account_id
+    LEFT JOIN branches b ON b.id = jel.branch_id
+    WHERE ${conds.join(' AND ')}
+    ORDER BY je.entry_date DESC, je.id DESC, jel.id ASC
+    LIMIT 1000
+    `,
+    params
+  );
+
+  let totalDebit = 0;
+  let totalCredit = 0;
+  const rows = res.rows.map((r) => {
+    const debit = roundMoney(r.debit_amount);
+    const credit = roundMoney(r.credit_amount);
+    totalDebit += debit;
+    totalCredit += credit;
+    return {
+      journalId: r.journal_id,
+      journalNumber: r.journal_number,
+      entryDate: r.entry_date,
+      referenceNumber: r.reference_number,
+      sourceType: r.source_type,
+      accountCode: r.account_code,
+      accountName: r.account_name,
+      branchName: r.branch_name,
+      narration: r.line_description || r.description,
+      debit,
+      credit,
+      status: r.status,
+    };
+  });
+
+  return {
+    rows,
+    totalDebit: roundMoney(totalDebit),
+    totalCredit: roundMoney(totalCredit),
+    isBalanced: toPaise(totalDebit) === toPaise(totalCredit),
+  };
+}
+
+// ==================== Customer Party Ledger (Reconciles with 1100 AR) ====================
+async function getCustomerPartyLedger(customerId, { fromDate, toDate, branchId } = {}) {
+  const custId = parsePositiveInt(customerId);
+  if (!custId) throw new AppError(400, 'Valid customer ID is required.');
+
+  const cRes = await query('SELECT * FROM customers WHERE id = $1', [custId]);
+  if (cRes.rows.length === 0) throw new AppError(404, 'Customer not found.');
+  const customer = cRes.rows[0];
+
+  const baseConds = ["coa.account_code = '1100'", 'jel.customer_id = $1', "je.status IN ('POSTED','REVERSED')"];
+  const baseParams = [custId];
+  if (parsePositiveInt(branchId)) { baseParams.push(parsePositiveInt(branchId)); baseConds.push(`jel.branch_id = $${baseParams.length}`); }
+
+  let openingBalance = 0;
+  if (fromDate) {
+    const oParams = [...baseParams, fromDate];
+    const oRes = await query(
+      `
+      SELECT COALESCE(SUM(jel.debit_amount - jel.credit_amount), 0) AS opening
+      FROM journal_entry_lines jel
+      JOIN journal_entries je ON je.id = jel.journal_entry_id
+      JOIN chart_of_accounts coa ON coa.id = jel.account_id
+      WHERE ${baseConds.join(' AND ')} AND je.entry_date < $${oParams.length}
+      `,
+      oParams
+    );
+    openingBalance = roundMoney(oRes.rows[0].opening || 0);
+  }
+
+  const conds = [...baseConds];
+  const params = [...baseParams];
+  if (fromDate) { params.push(fromDate); conds.push(`je.entry_date >= $${params.length}`); }
+  if (toDate) { params.push(toDate); conds.push(`je.entry_date <= $${params.length}`); }
+
+  const res = await query(
+    `
+    SELECT je.entry_date, je.journal_number, je.reference_number, je.source_type,
+           je.description, jel.line_description, jel.debit_amount, jel.credit_amount, b.branch_name
     FROM journal_entry_lines jel
     JOIN journal_entries je ON je.id = jel.journal_entry_id
     JOIN chart_of_accounts coa ON coa.id = jel.account_id
@@ -1189,24 +1608,54 @@ async function getAccountBook(accountCode, { fromDate, toDate, branchId } = {}) 
     params
   );
 
-  let running = 0;
+  let running = openingBalance;
+  let totalDebit = 0;
+  let totalCredit = 0;
   const entries = res.rows.map((r) => {
-    const received = roundMoney(r.debit_amount);
-    const paid = roundMoney(r.credit_amount);
-    running = roundMoney(running + received - paid);
+    const debit = roundMoney(r.debit_amount);
+    const credit = roundMoney(r.credit_amount);
+    totalDebit += debit;
+    totalCredit += credit;
+    running = roundMoney(running + debit - credit);
     return {
       entryDate: r.entry_date,
       journalNumber: r.journal_number,
       referenceNumber: r.reference_number,
+      sourceType: r.source_type,
       description: r.line_description || r.description,
       branchName: r.branch_name,
-      received,
-      paid,
+      debit,
+      credit,
       runningBalance: running,
     };
   });
 
-  return { entries, closingBalance: running };
+  // Also check total AR account balance for transparency
+  const arRes = await query(
+    `
+    SELECT COALESCE(SUM(jel.debit_amount - jel.credit_amount), 0) AS ar_total
+    FROM journal_entry_lines jel
+    JOIN journal_entries je ON je.id = jel.journal_entry_id
+    JOIN chart_of_accounts coa ON coa.id = jel.account_id
+    WHERE coa.account_code = '1100' AND je.status IN ('POSTED','REVERSED')
+    `
+  );
+
+  return {
+    customer: {
+      id: customer.id,
+      customerCode: customer.customer_code,
+      fullName: customer.full_name,
+      phone: customer.phone,
+      gstin: customer.gstin,
+    },
+    openingBalance,
+    totalDebit: roundMoney(totalDebit),
+    totalCredit: roundMoney(totalCredit),
+    closingBalance: running,
+    arControlBalance: roundMoney(arRes.rows[0].ar_total || 0),
+    entries,
+  };
 }
 
 async function getDashboard(filters = {}) {
@@ -1366,6 +1815,11 @@ module.exports = {
   listPaymentVouchers,
   createReceiptVoucher,
   listReceiptVouchers,
+  createContraVoucher,
+  listContraVouchers,
+  recordCustomerPayment,
+  getDayBook,
+  getCustomerPartyLedger,
   getCustomerOutstanding,
   getSupplierOutstanding,
   recordSupplierPayment,

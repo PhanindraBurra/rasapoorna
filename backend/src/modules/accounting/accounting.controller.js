@@ -239,11 +239,95 @@ async function getBalanceSheet(req, res, next) {
   } catch (err) { return next(err); }
 }
 
+async function createContraVoucher(req, res, next) {
+  try {
+    const voucher = await accountingService.createContraVoucher(req.body, req.user);
+    return sendSuccess(res, 201, 'Contra voucher posted.', { voucher });
+  } catch (err) { return next(err); }
+}
+
+async function listContraVouchers(req, res, next) {
+  try {
+    const vouchers = await accountingService.listContraVouchers(req.query);
+    return sendSuccess(res, 200, 'Contra vouchers retrieved.', { vouchers });
+  } catch (err) { return next(err); }
+}
+
+async function recordCustomerPayment(req, res, next) {
+  try {
+    const payment = await accountingService.recordCustomerPayment(req.body, req.user);
+    return sendSuccess(res, 201, 'Customer payment collected and posted to AR.', { payment });
+  } catch (err) { return next(err); }
+}
+
+async function getDayBook(req, res, next) {
+  try {
+    const report = await accountingService.getDayBook({
+      fromDate: req.query.from_date,
+      toDate: req.query.to_date,
+      branchId: req.query.branch_id,
+      sourceType: req.query.source_type,
+      accountId: req.query.account_id,
+    });
+    if (String(req.query.format || '').toLowerCase() === 'csv') {
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Date', 'Journal #', 'Reference #', 'Type', 'Account Code', 'Account Name', 'Branch', 'Narration', 'Debit', 'Credit'];
+      const lines = report.rows.map((r) => [
+        r.entryDate, r.journalNumber, r.referenceNumber || '', r.sourceType || '',
+        r.accountCode, r.accountName, r.branchName || '', r.narration || '',
+        r.debit.toFixed(2), r.credit.toFixed(2),
+      ].map(esc).join(','));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="day-book.csv"');
+      return res.send([header.join(','), ...lines].join('\n'));
+    }
+    return sendSuccess(res, 200, 'Day book generated.', report);
+  } catch (err) { return next(err); }
+}
+
+async function getCustomerPartyLedger(req, res, next) {
+  try {
+    const report = await accountingService.getCustomerPartyLedger(req.params.customerId, {
+      fromDate: req.query.from_date,
+      toDate: req.query.to_date,
+      branchId: req.query.branch_id,
+    });
+    if (String(req.query.format || '').toLowerCase() === 'csv') {
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Date', 'Journal #', 'Reference #', 'Type', 'Branch', 'Description', 'Debit', 'Credit', 'Balance'];
+      const lines = report.entries.map((r) => [
+        r.entryDate, r.journalNumber, r.referenceNumber || '', r.sourceType || '',
+        r.branchName || '', r.description || '', r.debit.toFixed(2), r.credit.toFixed(2), r.runningBalance.toFixed(2),
+      ].map(esc).join(','));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="customer-ledger-${report.customer.customerCode}.csv"`);
+      return res.send([header.join(','), ...lines].join('\n'));
+    }
+    return sendSuccess(res, 200, 'Customer party ledger generated.', report);
+  } catch (err) { return next(err); }
+}
+
 async function getCashBook(req, res, next) {
   try {
     const report = await accountingService.getAccountBook('1010', {
-      fromDate: req.query.from_date, toDate: req.query.to_date, branchId: req.query.branch_id,
+      fromDate: req.query.from_date,
+      toDate: req.query.to_date,
+      branchId: req.query.branch_id,
+      posCounterId: req.query.pos_counter_id,
+      cashierUserId: req.query.cashier_user_id,
     });
+    if (String(req.query.format || '').toLowerCase() === 'csv') {
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Date', 'Journal #', 'Reference #', 'Source', 'Branch', 'Counter', 'User', 'Description', 'Received', 'Paid', 'Running Balance'];
+      const lines = report.entries.map((r) => [
+        r.entryDate, r.journalNumber, r.referenceNumber || '', r.sourceType || '',
+        r.branchName || '', r.counterName || '', r.createdByName || '', r.description || '',
+        r.received.toFixed(2), r.paid.toFixed(2), r.runningBalance.toFixed(2),
+      ].map(esc).join(','));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="cash-book.csv"');
+      return res.send([header.join(','), ...lines].join('\n'));
+    }
     return sendSuccess(res, 200, 'Cash book generated.', report);
   } catch (err) { return next(err); }
 }
@@ -279,7 +363,8 @@ module.exports = {
   createJournal, listJournals, getJournalById, postJournal, reverseJournal,
   createExpense, listExpenses, getExpenseById, updateExpense, submitExpense, approveExpense, rejectExpense,
   createPaymentVoucher, listPaymentVouchers, createReceiptVoucher, listReceiptVouchers,
+  createContraVoucher, listContraVouchers, recordCustomerPayment,
   getCustomerOutstanding, getSupplierOutstanding, recordSupplierPayment,
   listBankAccounts, createBankReconciliation, listBankReconciliations,
-  getTrialBalance, getProfitAndLoss, getBalanceSheet, getCashBook, getBankBook, getExpenseReport, getSalesSummary,
+  getTrialBalance, getProfitAndLoss, getBalanceSheet, getDayBook, getCashBook, getBankBook, getCustomerPartyLedger, getExpenseReport, getSalesSummary,
 };

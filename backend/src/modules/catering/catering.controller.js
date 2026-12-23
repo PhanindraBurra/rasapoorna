@@ -116,6 +116,12 @@ async function getPayments(req, res, next) {
     return sendSuccess(res, 200, 'Payments retrieved.', { payments: booking.payments });
   } catch (err) { return next(err); }
 }
+async function getAdvanceReceipt(req, res, next) {
+  try {
+    const receipt = await cateringService.getAdvanceReceipt(req.params.id, req.params.paymentId);
+    return sendSuccess(res, 200, 'Advance receipt retrieved.', { receipt });
+  } catch (err) { return next(err); }
+}
 
 // Preparation & Delivery
 async function getPreparation(req, res, next) {
@@ -193,7 +199,7 @@ module.exports = {
   createEnquiry, listEnquiries, getEnquiryById, updateEnquiry, updateEnquiryStatus, addFollowUp,
   createQuotation, listQuotations, getQuotationById, updateQuotation, sendQuotation, approveQuotation,
   createBooking, listBookings, getBookingById, updateBookingStatus,
-  recordPayment, getPayments,
+  recordPayment, getPayments, getAdvanceReceipt,
   getPreparation, updatePreparation, dispatchBooking, updateDelivery,
   generateFinalInvoice,
   getDashboard, getUpcomingOrders, getPendingPayments, getSalesReport,

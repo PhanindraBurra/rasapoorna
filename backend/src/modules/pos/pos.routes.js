@@ -20,6 +20,7 @@ router.get('/products/barcode/:barcode', posController.getProductByBarcode);
 router.post('/sessions/open', requirePermission('pos:session_open'), posController.openSession);
 router.get('/sessions/current', posController.getCurrentSession);
 router.post('/sessions/:id/close', requirePermission('pos:session_close'), posController.closeSession);
+router.post('/sessions/:id/reopen', requirePermission('pos:session_reopen'), posController.reopenSession);
 router.patch('/sessions/:id/review', requirePermission('pos:session_review'), posController.reviewSession);
 router.get('/sessions', posController.listSessions);
 
