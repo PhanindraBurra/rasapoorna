@@ -204,17 +204,21 @@ export default function ProductionPage() {
           <div className="split-2">
             <div className="card">
               <div className="card-header"><strong>Recent Production Orders</strong></div>
+              <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th>Order #</th><th>Product</th><th className="text-right">Qty</th><th>Status</th></tr></thead>
                 <tbody>{summary.recentOrders.length === 0 ? <tr><td colSpan={4} className="empty-state">No orders yet.</td></tr> : summary.recentOrders.map((o) => <tr key={o.id}><td><strong>{o.orderNumber}</strong></td><td>{o.productName}</td><td className="text-right">{o.plannedQty} {o.unit}</td><td><span className={`badge ${badgeOf(o.status)}`}>{o.status}</span></td></tr>)}</tbody>
               </table>
+              </div>
             </div>
             <div className="card">
               <div className="card-header"><strong>Recent Completed Batches</strong></div>
+              <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th>Batch #</th><th>Product</th><th className="text-right">Accepted</th><th className="text-right">Unit Cost</th></tr></thead>
                 <tbody>{summary.recentBatches.length === 0 ? <tr><td colSpan={4} className="empty-state">No batches yet.</td></tr> : summary.recentBatches.map((b) => <tr key={b.id}><td><strong>{b.batchNumber}</strong></td><td>{b.productName}</td><td className="text-right">{b.acceptedQty} {b.unit}</td><td className="text-right money">{fmt(b.costPerUnit)}</td></tr>)}</tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -329,20 +333,24 @@ export default function ProductionPage() {
       {tab === 'costing' && (
         <div className="card">
           <div className="card-header"><strong>Recipe &amp; Batch Costing Variance</strong></div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Batch #</th><th>Product</th><th>Recipe</th><th className="text-right">Planned Mat.</th><th className="text-right">Actual Mat.</th><th className="text-right">Variance</th><th className="text-right">Labour + OH</th><th className="text-right">Total</th><th className="text-right">Unit Cost</th></tr></thead>
             <tbody>{costingRows.length === 0 ? <tr><td colSpan={9} className="empty-state">No completed batches yet.</td></tr> : costingRows.map((c) => <tr key={c.batchNumber}><td><strong>{c.batchNumber}</strong></td><td>{c.productName}</td><td>{c.recipeCode} v{c.recipeVersion}</td><td className="text-right money">{fmt(c.plannedMaterialCost)}</td><td className="text-right money">{fmt(c.actualMaterialCost)}</td><td className="text-right money" style={{ color: c.variance > 0 ? 'var(--danger-text)' : 'var(--success-text)' }}>{fmt(c.variance)}</td><td className="text-right money">{fmt(c.labourCost + c.overheadCost)}</td><td className="text-right money">{fmt(c.totalCost)}</td><td className="text-right money"><strong>{fmt(c.costPerUnit)}</strong></td></tr>)}</tbody>
           </table>
+          </div>
         </div>
       )}
 
       {tab === 'wastage' && (
         <div className="card">
           <div className="card-header"><strong>Production Wastage &amp; Rejections</strong></div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Batch #</th><th>Date</th><th>Product</th><th className="text-right">Rejected Output</th><th className="text-right">RM Wastage</th><th>Reason</th><th>Recorded By</th></tr></thead>
             <tbody>{wastageRows.length === 0 ? <tr><td colSpan={7} className="empty-state">No production wastage recorded.</td></tr> : wastageRows.map((w) => <tr key={w.batch_number}><td><strong>{w.batch_number}</strong></td><td>{formatDate(w.mfg_date)}</td><td>{w.product_name}</td><td className="text-right">{w.rejected_qty} {w.unit}</td><td className="text-right">{w.rm_wastage_qty}</td><td>{w.rejection_reason || '—'}</td><td>{w.recorded_by}</td></tr>)}</tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -401,10 +409,12 @@ export default function ProductionPage() {
         {recipeDetail && (
           <div className="form-stack">
             <div><strong>{recipeDetail.recipeName}</strong> → {recipeDetail.finishedProductName} (Yield: {recipeDetail.standardBatchYield} {recipeDetail.yieldUnit})</div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Raw Material</th><th className="text-right">BOM Qty</th><th className="text-right">Stock Qty</th><th className="text-right">Est. Cost</th></tr></thead>
               <tbody>{recipeDetail.ingredients.map((i) => <tr key={i.id}><td>{i.rawMaterialName}</td><td className="text-right">{i.requiredQty} {i.unit}</td><td className="text-right">{i.stockQtyRequired} {i.stockUnit}</td><td className="text-right money">{fmt(i.estimatedCost)}</td></tr>)}</tbody>
             </table>
+            </div>
             <div className="totals-box">
               <div className="totals-row"><span>Raw Material Cost</span><span className="money">{fmt(recipeDetail.costSummary.rawMaterialCost)}</span></div>
               <div className="totals-row"><span>Labour + Overhead</span><span className="money">{fmt(recipeDetail.costSummary.labourCost + recipeDetail.costSummary.overheadCost)}</span></div>
@@ -454,6 +464,7 @@ export default function ProductionPage() {
               {canManage && ['APPROVED', 'IN_PROGRESS'].includes(orderDetail.status) && <button type="button" className="btn btn-primary btn-sm" onClick={() => openExecute(orderDetail)}><CheckCircle2 size={14} /> Execute &amp; Complete Batch</button>}
               {canApprove && ['DRAFT', 'APPROVED', 'IN_PROGRESS'].includes(orderDetail.status) && <button type="button" className="btn btn-danger btn-sm" onClick={async () => { try { const r = await productionService.cancelOrder(orderDetail.id, 'Cancelled by manager'); setOrderDetail(r.data.order); pushToast('Cancelled.'); loadTab(); } catch (err) { pushToast(err.message, 'error'); } }}><XCircle size={14} /> Cancel</button>}
             </div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Raw Material</th><th className="text-right">Required</th><th className="text-right">Available (CK)</th><th className="text-right">Shortage</th><th className="text-right">Est. Cost</th></tr></thead>
               <tbody>
@@ -468,6 +479,7 @@ export default function ProductionPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </Modal>
@@ -524,10 +536,12 @@ export default function ProductionPage() {
               <div className="card card-body" style={{ padding: 10 }}><div className="stat-label">Cost / Unit</div><strong className="money">{fmt(batchDetail.costPerUnit)}</strong></div>
             </div>
             <strong>Raw Material Traceability</strong>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Raw Material</th><th>Source Batch</th><th className="text-right">Planned</th><th className="text-right">Consumed</th><th className="text-right">Wastage</th><th className="text-right">Cost</th></tr></thead>
               <tbody>{batchDetail.consumptions.map((c) => <tr key={c.id}><td>{c.rmName}</td><td>{c.sourceBatchNumber || '—'}</td><td className="text-right">{c.plannedQty}</td><td className="text-right">{c.actualQty} {c.unit}</td><td className="text-right">{c.wastageQty}</td><td className="text-right money">{fmt(c.totalCost)}</td></tr>)}</tbody>
             </table>
+            </div>
             {canApprove && batchDetail.status === 'COMPLETED' && (
               <div><button type="button" className="btn btn-danger btn-sm" onClick={async () => {
                 try {

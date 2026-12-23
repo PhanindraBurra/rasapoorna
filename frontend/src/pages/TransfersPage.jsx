@@ -240,12 +240,14 @@ export default function TransfersPage() {
           </div>
           <div className="card">
             <div className="card-header"><strong>Recent Transfers</strong></div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Transfer #</th><th>Challan #</th><th>Route</th><th>Vehicle / Driver</th><th>Status</th><th className="text-right">View</th></tr></thead>
               <tbody>{dashboard.recentTransfers.length === 0 ? <tr><td colSpan={6} className="empty-state">No transfers yet.</td></tr> : dashboard.recentTransfers.map((t) => (
                 <tr key={t.id}><td><strong>{t.transferNumber}</strong></td><td>{t.deliveryChallanNumber || '—'}</td><td>{t.sourceBranchName} → {t.destinationBranchName}</td><td>{t.vehicleReg || '—'}{t.driverName ? ` · ${t.driverName}` : ''}</td><td><span className={`badge ${badgeOf(t.status)}`}>{t.status}</span></td><td className="text-right"><button type="button" className="btn btn-ghost btn-icon" onClick={() => openDetail(t.id)}><Eye size={15} /></button></td></tr>
               ))}</tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -253,6 +255,7 @@ export default function TransfersPage() {
       {(tab === 'transfers' || tab === 'receive') && (
         <div className={`card ${hideBg}`}>
           <div className="card-header"><strong>{tab === 'receive' ? 'Pending Branch Receipts (In Transit)' : 'All Stock Transfers'}</strong></div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Transfer #</th><th>Challan</th><th>From → To</th><th>Vehicle</th><th>Items</th><th>Status</th><th className="text-right">Action</th></tr></thead>
             <tbody>
@@ -269,6 +272,7 @@ export default function TransfersPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -278,6 +282,7 @@ export default function TransfersPage() {
             <strong>Driver Master</strong>
             {canManageDrivers && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditingDriver(null); setDrvForm({ driver_name: '', mobile_number: '', license_number: '', license_expiry_date: '', address: '', notes: '' }); setDriverModal(true); }}><Plus size={14} /> Add Driver</button>}
           </div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Driver Name</th><th>Mobile</th><th>License No.</th><th>License Expiry</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
             <tbody>{drivers.length === 0 ? <tr><td colSpan={6} className="empty-state">No drivers found.</td></tr> : drivers.map((d) => (
@@ -291,6 +296,7 @@ export default function TransfersPage() {
               </tr>
             ))}</tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -393,10 +399,12 @@ export default function TransfersPage() {
               {canReceive && ['DISPATCHED', 'IN_TRANSIT', 'PARTIALLY_RECEIVED'].includes(detail.status) && <button type="button" className="btn btn-primary btn-sm" onClick={() => openReceive(detail)}><PackageCheck size={14} /> Receive at Branch</button>}
               {canCancel && ['DRAFT', 'READY_FOR_DISPATCH', 'DISPATCHED', 'IN_TRANSIT'].includes(detail.status) && <button type="button" className="btn btn-danger btn-sm" onClick={async () => { try { const r = await transfersService.cancel(detail.id, 'Cancelled by authorized staff'); setDetail(r.data.transfer); pushToast('Transfer cancelled.'); loadTab(); } catch (err) { pushToast(err.message, 'error'); } }}><XCircle size={14} /> Cancel</button>}
             </div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Product / Batch</th><th className="text-right">Disp</th><th className="text-right">Accepted</th><th className="text-right">Damaged</th><th className="text-right">Short</th><th className="text-right">In Transit</th></tr></thead>
               <tbody>{detail.items.map((i) => <tr key={i.id}><td><strong>{i.productName}</strong><div className="user-cell-sub">{i.batchNumber} · {i.barcodeValue || '—'}</div></td><td className="text-right">{i.dispatchedQty}</td><td className="text-right">{i.acceptedQty}</td><td className="text-right">{i.damagedQty}</td><td className="text-right">{i.shortageQty}</td><td className="text-right"><strong>{i.pendingInTransitQty}</strong></td></tr>)}</tbody>
             </table>
+            </div>
           </div>
         )}
       </Modal>
@@ -465,19 +473,21 @@ export default function TransfersPage() {
               <div><strong>Challan #:</strong> {challanModal.transfer.deliveryChallanNumber}<br /><strong>Transfer #:</strong> {challanModal.transfer.transferNumber}<br /><strong>Route:</strong> {challanModal.transfer.sourceBranchName} → {challanModal.transfer.destinationBranchName}</div>
               <div><strong>Vehicle:</strong> {challanModal.transfer.vehicleReg}<br /><strong>Driver:</strong> {challanModal.transfer.driverName} ({challanModal.transfer.driverPhone || '—'})<br /><strong>Start KM:</strong> {challanModal.transfer.odometerStartKm ?? '—'} · <strong>Departure:</strong> {formatDateTime(challanModal.transfer.departureTime)}</div>
             </div>
+            <div className="table-wrap">
             <table className="data-table" style={{ fontSize: '0.82rem' }}>
               <thead><tr><th>#</th><th>Product / Brand</th><th>Batch / Barcode</th><th>Mfg / BB</th><th className="text-right">Qty</th></tr></thead>
               <tbody>{challanModal.transfer.items.map((it, idx) => (
                 <tr key={it.id}><td>{idx + 1}</td><td>{it.productName}<div className="user-cell-sub">{it.brandName || ''}</div></td><td>{it.batchNumber}<div className="user-cell-sub">{it.barcodeValue || ''}</div></td><td>{formatDate(it.mfgDate)} / {formatDate(it.bestBeforeDate)}</td><td className="text-right">{it.dispatchedQty} {it.unit}</td></tr>
               ))}</tbody>
             </table>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 28, fontSize: '0.78rem', textAlign: 'center' }}>
               <div>________________<br />Prepared By</div>
               <div>________________<br />Dispatched By</div>
               <div>________________<br />Driver Sign</div>
               <div>________________<br />Received By</div>
             </div>
-            <div style={{ fontSize: '0.72rem', marginTop: 10, color: '#666' }}>Internal Stock Transfer Delivery Challan (Not a Tax Invoice). Prints: {challanModal.transfer.challanPrintCount}</div>
+            <div style={{ fontSize: '0.72rem', marginTop: 10, color: 'var(--text-muted)' }}>Internal Stock Transfer Delivery Challan (Not a Tax Invoice). Prints: {challanModal.transfer.challanPrintCount}</div>
           </div>
         )}
       </Modal>

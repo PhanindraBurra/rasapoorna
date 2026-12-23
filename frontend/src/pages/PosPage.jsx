@@ -1008,6 +1008,7 @@ export default function PosPage() {
               <div style={{ fontSize: '0.76rem' }}>{formatDateTime(receiptModal.billedAt)} · {receiptModal.supplyType} · POS: {receiptModal.placeOfSupply}</div>
               <div style={{ fontSize: '0.76rem' }}>Customer: {receiptModal.customerName}{receiptModal.customerGstin ? ` · GSTIN: ${receiptModal.customerGstin}` : ''}</div>
             </div>
+            <div className="table-wrap">
             <table className="data-table" style={{ fontSize: printFormat === '80mm' ? '0.72rem' : '0.8rem' }}>
               <thead><tr><th>Item</th>{printFormat === 'a4' && <th>HSN/SAC</th>}<th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
               <tbody>
@@ -1023,6 +1024,7 @@ export default function PosPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="totals-box" style={{ background: 'transparent', fontSize: printFormat === '80mm' ? '0.76rem' : '0.84rem' }}>
               <div className="totals-row"><span>Subtotal</span><span className="money">{fmt(receiptModal.subtotal)}</span></div>
               <div className="totals-row"><span>Discount</span><span className="money">-{fmt(receiptModal.discountAmount)}</span></div>
@@ -1042,7 +1044,7 @@ export default function PosPage() {
               {receiptModal.changeAmount > 0 && <div className="totals-row"><span>Change Returned</span><span className="money">{fmt(receiptModal.changeAmount)}</span></div>}
               <div className="totals-row"><span>Mode</span><span>{receiptModal.payments.map((p) => `${p.paymentMethodCode}: ${fmt(p.amount)}`).join(', ')}</span></div>
             </div>
-            <div style={{ textAlign: 'center', fontSize: '0.7rem', marginTop: 8, color: '#666' }}>{receiptModal.company?.invoice_footer || 'Thank you for visiting Rasapoorna Foods!'}</div>
+            <div style={{ textAlign: 'center', fontSize: '0.7rem', marginTop: 8, color: 'var(--text-muted)' }}>{receiptModal.company?.invoice_footer || 'Thank you for visiting Rasapoorna Foods!'}</div>
           </div>
         )}
       </Modal>
@@ -1078,6 +1080,7 @@ export default function PosPage() {
         </>}>
         {returnModal && (
           <div className="form-stack">
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Product</th><th className="text-right">Returnable</th><th className="text-right">Return Qty</th></tr></thead>
               <tbody>
@@ -1093,6 +1096,7 @@ export default function PosPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="form-grid-2">
               <div className="field"><label className="field-label">Refund Method</label>
                 <select className="select" value={returnMethod} onChange={(e) => setReturnMethod(e.target.value)}>

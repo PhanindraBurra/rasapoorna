@@ -9,6 +9,10 @@ import {
   Delete,
   Store,
   User as UserIcon,
+  Receipt,
+  Package,
+  BookOpen,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { metaService } from '../services/metaService';
@@ -168,6 +172,7 @@ export default function LoginPage() {
   return (
     <div className="login-shell">
       <section className="login-hero">
+        <div className="login-hero-pattern" aria-hidden="true" />
         <div className="login-brand">
           <div className="brand-mark">R</div>
           <div>
@@ -177,27 +182,45 @@ export default function LoginPage() {
         </div>
 
         <div className="login-hero-copy">
-          <h1>Unified Point of Sale &amp; Operations Platform</h1>
+          <div className="login-eyebrow">
+            <ShieldCheck size={14} /> Enterprise Billing &amp; Operations Suite
+          </div>
+          <h1>One bright platform for every branch, kitchen &amp; counter</h1>
           <p>
-            Secure, branch-aware access for administrators and POS cashiers across all Rasapoorna Foods billing
-            counters and brands.
+            Fast, GST-ready billing, central kitchen production, batch-tracked stock transfers, catering advances,
+            and balanced double-entry accounting — built for Rasapoorna Foods.
           </p>
+
+          <div className="login-feature-grid">
+            <div className="login-feature-card">
+              <div className="login-feature-icon"><Receipt size={16} /></div>
+              <span>6-Counter POS &amp; Invoices</span>
+            </div>
+            <div className="login-feature-card">
+              <div className="login-feature-icon"><Package size={16} /></div>
+              <span>Inventory &amp; Transfers</span>
+            </div>
+            <div className="login-feature-card">
+              <div className="login-feature-icon"><BookOpen size={16} /></div>
+              <span>Double-Entry Accounting</span>
+            </div>
+            <div className="login-feature-card">
+              <div className="login-feature-icon"><FileSpreadsheet size={16} /></div>
+              <span>GSTR-1 / 3B &amp; Analytics</span>
+            </div>
+          </div>
 
           <div className="login-pills">
             <span className="login-pill">Tilak Road</span>
             <span className="login-pill">Syamala Theatre</span>
             <span className="login-pill">Syamala Nagar</span>
-          </div>
-          <div className="login-pills">
-            <span className="login-pill">Rasapoorna</span>
-            <span className="login-pill">Makarandan</span>
-            <span className="login-pill">Bakes &amp; Cakes</span>
+            <span className="login-pill">Central Kitchen</span>
           </div>
         </div>
 
         <div className="login-hero-footer">
-          <span>3 Sales Branches · 6 POS Counters</span>
-          <span>Module 1: Auth &amp; Access</span>
+          <span>3 Sales Branches · 6 POS Counters · 3 Brands</span>
+          <span>All 9 Modules Live</span>
         </div>
       </section>
 

@@ -57,7 +57,7 @@ export default function AppLayout({ title, children }) {
           <button
             type="button"
             className="btn-ghost"
-            style={{ marginLeft: 'auto', display: sidebarOpen ? 'flex' : 'none', color: '#fff', padding: 4 }}
+            style={{ marginLeft: 'auto', display: sidebarOpen ? 'flex' : 'none', color: 'var(--text-primary)', padding: 6, border: 'none', borderRadius: 8, cursor: 'pointer' }}
             onClick={() => setSidebarOpen(false)}
             aria-label="Close navigation"
           >

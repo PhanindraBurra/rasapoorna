@@ -511,10 +511,12 @@ export default function CateringPage() {
               <div><strong>{quotPreview.quotationNumber}</strong> (v{quotPreview.versionNumber}) · {quotPreview.eventType} on {formatDate(quotPreview.eventDate)}</div>
               <div>Customer: {quotPreview.customerName} · {quotPreview.guestCount} Guests</div>
             </div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Item</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
               <tbody>{quotPreview.items.map((i) => <tr key={i.id}><td>{i.itemName}</td><td className="text-right">{i.quantity}</td><td className="text-right money">{fmt(i.unitPrice)}</td><td className="text-right money">{fmt(i.taxAmount)}</td><td className="text-right money">{fmt(i.lineTotal)}</td></tr>)}</tbody>
             </table>
+            </div>
             <div className="totals-box" style={{ background: 'transparent' }}>
               <div className="totals-row"><span>Delivery + Additional</span><span className="money">{fmt(quotPreview.deliveryCharges + quotPreview.additionalCharges)}</span></div>
               <div className="totals-row grand"><span>Grand Total</span><span className="money">{fmt(quotPreview.grandTotal)}</span></div>
@@ -589,6 +591,7 @@ export default function CateringPage() {
 
             <div>
               <strong style={{ fontSize: '0.86rem' }}>Preparation Tracking</strong>
+              <div className="table-wrap">
               <table className="data-table" style={{ marginTop: 6 }}>
                 <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th>Update</th></tr></thead>
                 <tbody>
@@ -610,6 +613,7 @@ export default function CateringPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {bookingDetail.payments.length > 0 && (
@@ -673,12 +677,14 @@ export default function CateringPage() {
               <div style={{ fontSize: '0.76rem', marginTop: 4 }}>Invoice #: <strong>{catInvoice.invoiceNumber}</strong> · Date: {formatDateTime(catInvoice.billedAt)} · {catInvoice.supplyType} ({catInvoice.placeOfSupply})</div>
               <div style={{ fontSize: '0.76rem' }}>Customer: {catInvoice.customerName}{catInvoice.customerGstin ? ` · GSTIN: ${catInvoice.customerGstin}` : ''}</div>
             </div>
+            <div className="table-wrap">
             <table className="data-table" style={{ fontSize: '0.8rem' }}>
               <thead><tr><th>Service Description</th><th>SAC</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Tax</th><th className="text-right">Total</th></tr></thead>
               <tbody>{catInvoice.items.map((it) => (
                 <tr key={it.id}><td>{it.productName}</td><td>{it.hsnSacCode || '996334'}</td><td className="text-right">{it.quantity} {it.unit}</td><td className="text-right">{fmt(it.unitPrice)}</td><td className="text-right">{fmt(it.taxAmount)}</td><td className="text-right">{fmt(it.lineTotal)}</td></tr>
               ))}</tbody>
             </table>
+            </div>
             <div className="totals-box" style={{ background: 'transparent' }}>
               <div className="totals-row"><span>Taxable Value</span><span className="money">{fmt(catInvoice.taxableAmount)}</span></div>
               {catInvoice.supplyType === 'INTER_STATE'

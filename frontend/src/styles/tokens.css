@@ -1,50 +1,70 @@
 :root {
-  /* Brand Palette — Warm Saffron & Deep Forest Espresso */
-  --brand-primary: #b85d19;
-  --brand-primary-hover: #9c4c12;
-  --brand-primary-soft: #fdf2e9;
-  --brand-primary-border: #f3d2b6;
-  --brand-dark: #1f2421;
-  --brand-dark-elevated: #2a312d;
-  --brand-gold: #d99b26;
+  /* Primary Brand Palette — Classic Enterprise Blue & Crisp White */
+  --brand-primary: #2477d4;
+  --brand-primary-hover: #1756a9;
+  --brand-primary-deep: #1756a9;
+  --brand-secondary: #4b9be8;
+  --brand-sky: #83c5f4;
+  --brand-primary-soft: #eaf5ff;
+  --brand-primary-border: #bfdcf9;
+  --brand-dark: #172b45;
+  --brand-dark-elevated: #223b5e;
+  --brand-gold: #4b9be8;
+  --brand: var(--brand-primary);
 
-  /* Neutrals */
-  --bg-app: #f7f5f1;
+  /* Surfaces & Neutrals */
+  --bg-app: #f4f9ff;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1eee8;
-  --border-color: #e4dfd6;
-  --border-strong: #cfc8bb;
-  --text-primary: #1c1b19;
-  --text-secondary: #5c5750;
-  --text-muted: #888278;
+  --bg-subtle: #f8fafd;
+  --bg-hover: #f0f6fd;
+  --border-color: #dce7f2;
+  --border-subtle: #edf2f7;
+  --border-strong: #c2d4e6;
+  --text-primary: #172b45;
+  --text-secondary: #61748a;
+  --text-muted: #8797a9;
 
-  /* Semantic Status */
-  --success-bg: #e9f6ef;
-  --success-text: #166534;
-  --success-border: #b7e3c9;
-  --danger-bg: #fef0ee;
-  --danger-text: #a1261a;
-  --danger-border: #f5c3bc;
-  --warning-bg: #fef8e7;
-  --warning-text: #925c07;
-  --warning-border: #f3dda2;
-  --info-bg: #eef4fc;
-  --info-text: #1d4e89;
-  --info-border: #c1d7f4;
+  /* Semantic Functional Status */
+  --success: #218a65;
+  --success-bg: #eaf7f2;
+  --success-text: #18694c;
+  --success-border: #b6e3d3;
+
+  --warning: #d99a2b;
+  --warning-bg: #fff8ea;
+  --warning-text: #94620a;
+  --warning-border: #f3d79e;
+
+  --danger: #d9535d;
+  --danger-bg: #fdf0f1;
+  --danger-text: #b4343e;
+  --danger-border: #f4c3c7;
+
+  --info: #3689d6;
+  --info-bg: #eaf5ff;
+  --info-text: #1756a9;
+  --info-border: #bfdcf9;
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.05);
-  --shadow-md: 0 6px 20px rgba(28, 27, 25, 0.07);
-  --shadow-lg: 0 18px 48px rgba(28, 27, 25, 0.14);
+  --shadow-xs: 0 1px 2px rgba(23, 43, 69, 0.04);
+  --shadow-sm: 0 1px 3px rgba(23, 43, 69, 0.06), 0 1px 2px rgba(23, 43, 69, 0.03);
+  --shadow-md: 0 8px 24px rgba(23, 43, 69, 0.08);
+  --shadow-lg: 0 20px 48px rgba(23, 43, 69, 0.14);
 
   /* Radii */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-full: 9999px;
 
+  /* Spacing & Control Sizing */
+  --control-height: 40px;
+  --control-height-sm: 34px;
+  --sidebar-width: 260px;
+  --topbar-height: 64px;
+
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }

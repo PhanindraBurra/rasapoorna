@@ -543,6 +543,7 @@ export default function AccountingPage() {
             {reportType === 'trial-balance' && reportData && (
               <>
                 <div style={{ marginBottom: 12 }}><strong>Trial Balance</strong> — <span className={`badge ${reportData.isBalanced ? 'badge-success' : 'badge-danger'}`}>{reportData.isBalanced ? 'Balanced' : 'Unbalanced'}</span></div>
+                <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Code</th><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
                   <tbody>
@@ -550,6 +551,7 @@ export default function AccountingPage() {
                     <tr><td colSpan={2}><strong>Total</strong></td><td className="text-right money"><strong>{fmt(reportData.totalDebit)}</strong></td><td className="text-right money"><strong>{fmt(reportData.totalCredit)}</strong></td></tr>
                   </tbody>
                 </table>
+                </div>
               </>
             )}
             {reportType === 'profit-loss' && reportData && (
@@ -571,6 +573,7 @@ export default function AccountingPage() {
               </div>
             )}
             {(reportType === 'cash-book' || reportType === 'bank-book') && reportData && (
+              <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th>Date</th><th>Journal</th><th>Description</th><th className="text-right">Received</th><th className="text-right">Paid</th><th className="text-right">Balance</th></tr></thead>
                 <tbody>
@@ -579,6 +582,7 @@ export default function AccountingPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
             {reportType === 'sales-summary' && reportData && (
               <div className="split-2">
@@ -751,6 +755,7 @@ export default function AccountingPage() {
               <span>Current Balance ({accountDetail.account.normalBalance} normal)</span>
               <strong className="money">{fmt(accountDetail.account.balance)}</strong>
             </div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Date</th><th>Journal</th><th>Description</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
               <tbody>
@@ -759,6 +764,7 @@ export default function AccountingPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </Modal>
@@ -768,6 +774,7 @@ export default function AccountingPage() {
         {journalDetail && (
           <div className="form-stack">
             <div><strong>{journalDetail.description}</strong><div className="user-cell-sub">{formatDate(journalDetail.entryDate)} · Status: {journalDetail.status} · Source: {journalDetail.sourceType}</div></div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
               <tbody>
@@ -777,6 +784,7 @@ export default function AccountingPage() {
                 <tr><td><strong>Totals</strong></td><td className="text-right money"><strong>{fmt(journalDetail.totalDebit)}</strong></td><td className="text-right money"><strong>{fmt(journalDetail.totalCredit)}</strong></td></tr>
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </Modal>

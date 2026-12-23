@@ -13,8 +13,9 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 10px 16px;
-  font-size: 0.88rem;
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.855rem;
   font-weight: 600;
   color: var(--text-secondary);
   background: transparent;
@@ -22,16 +23,19 @@
   border-bottom: 2px solid transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.14s ease, border-color 0.14s ease;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+  border-radius: 6px 6px 0 0;
 }
 
 .tab-btn:hover {
-  color: var(--text-primary);
+  color: var(--brand-primary-deep);
+  background: var(--bg-hover);
 }
 
 .tab-btn.active {
   color: var(--brand-primary);
   border-bottom-color: var(--brand-primary);
+  background: var(--brand-primary-soft);
 }
 
 /* POS Billing Workspace */
@@ -116,7 +120,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  background: #fcfbf9;
+  background: var(--bg-subtle);
 }
 
 .cart-item-top {
@@ -167,7 +171,7 @@
 .totals-box {
   padding: 14px 16px;
   border-top: 1px solid var(--border-color);
-  background: #fcfbf9;
+  background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   gap: 6px;

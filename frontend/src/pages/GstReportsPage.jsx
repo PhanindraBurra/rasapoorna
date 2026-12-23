@@ -279,20 +279,24 @@ export default function GstReportsPage() {
                 </table>
               )}
               {gstr1Sub === 'b2cs' && (
+                <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Supply Type</th><th>Place of Supply</th><th className="text-right">Approx Rate %</th><th className="text-right">Invoices</th><th className="text-right">Taxable</th><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">IGST</th><th className="text-right">Total</th></tr></thead>
                   <tbody>{gstr1.b2cs.length === 0 ? <tr><td colSpan={9} className="empty-state">No B2CS summaries.</td></tr> : gstr1.b2cs.map((r, i) => (
                     <tr key={i}><td>{r.supplyType}</td><td>{r.placeOfSupply}</td><td className="text-right">{r.approxRate}%</td><td className="text-right">{r.invoiceCount}</td><td className="text-right">{formatMoney(r.taxableValue)}</td><td className="text-right">{formatMoney(r.cgst)}</td><td className="text-right">{formatMoney(r.sgst)}</td><td className="text-right">{formatMoney(r.igst)}</td><td className="text-right"><strong>{formatMoney(r.invoiceValue)}</strong></td></tr>
                   ))}</tbody>
                 </table>
+                </div>
               )}
               {gstr1Sub === 'cdnr' && (
+                <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Return #</th><th>Original Inv #</th><th>Date</th><th>Customer</th><th>Reason</th><th className="text-right">Taxable</th><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">IGST</th><th className="text-right">Value</th></tr></thead>
                   <tbody>{gstr1.creditNotes.length === 0 ? <tr><td colSpan={10} className="empty-state">No credit notes / returns.</td></tr> : gstr1.creditNotes.map((r) => (
                     <tr key={r.returnNumber}><td><strong>{r.returnNumber}</strong></td><td>{r.originalInvoiceNumber}</td><td>{formatDate(r.returnDate)}</td><td>{r.customerName}</td><td>{r.reason}</td><td className="text-right">{formatMoney(r.taxableValue)}</td><td className="text-right">{formatMoney(r.cgst)}</td><td className="text-right">{formatMoney(r.sgst)}</td><td className="text-right">{formatMoney(r.igst)}</td><td className="text-right"><strong>{formatMoney(r.creditValue)}</strong></td></tr>
                   ))}</tbody>
                 </table>
+                </div>
               )}
             </div>
           </div>
@@ -307,6 +311,7 @@ export default function GstReportsPage() {
             <a className="btn btn-secondary btn-sm no-print" href={gstService.exportUrl('/gst/gstr3b', commonParams, 'csv')}><Download size={14} /> CSV</a>
           </div>
           <div className="card">
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Section</th><th className="text-right">Taxable Value</th><th className="text-right">IGST</th><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">Cess</th></tr></thead>
               <tbody>
@@ -316,12 +321,13 @@ export default function GstReportsPage() {
                 <tr><td><strong>6.1 Net Tax Payable</strong></td><td className="text-right">Total: <strong>{formatMoney(gstr3b.netTaxLiability.totalCashPayable)}</strong></td><td className="text-right"><strong>{formatMoney(gstr3b.netTaxLiability.igst)}</strong></td><td className="text-right"><strong>{formatMoney(gstr3b.netTaxLiability.cgst)}</strong></td><td className="text-right"><strong>{formatMoney(gstr3b.netTaxLiability.sgst)}</strong></td><td className="text-right">₹0.00</td></tr>
               </tbody>
             </table>
+            </div>
           </div>
           <div className="stat-grid">
             <div className="card card-body">
               <div className="stat-label">Output Tax Reconciliation</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                {gstr3b.ledgerReconciliation.outputReconciled ? <CheckCircle2 size={18} color="#16a34a" /> : <AlertTriangle size={18} color="#d97706" />}
+                {gstr3b.ledgerReconciliation.outputReconciled ? <CheckCircle2 size={18} color="var(--success)" /> : <AlertTriangle size={18} color="var(--warning)" />}
                 <strong>{gstr3b.ledgerReconciliation.outputReconciled ? 'Reconciled' : `Diff: ${formatMoney(gstr3b.ledgerReconciliation.outputDiff)}`}</strong>
               </div>
               <div className="user-cell-sub">Sales: {formatMoney(gstr3b.ledgerReconciliation.salesOutputTotal)} · Ledger (2100–2103): {formatMoney(gstr3b.ledgerReconciliation.ledgerOutputTotal)}</div>
@@ -329,7 +335,7 @@ export default function GstReportsPage() {
             <div className="card card-body">
               <div className="stat-label">Input ITC Reconciliation</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                {gstr3b.ledgerReconciliation.itcReconciled ? <CheckCircle2 size={18} color="#16a34a" /> : <AlertTriangle size={18} color="#d97706" />}
+                {gstr3b.ledgerReconciliation.itcReconciled ? <CheckCircle2 size={18} color="var(--success)" /> : <AlertTriangle size={18} color="var(--warning)" />}
                 <strong>{gstr3b.ledgerReconciliation.itcReconciled ? 'Reconciled' : `Diff: ${formatMoney(gstr3b.ledgerReconciliation.itcDiff)}`}</strong>
               </div>
               <div className="user-cell-sub">Purchases: {formatMoney(gstr3b.ledgerReconciliation.purchaseItcTotal)} · Ledger (1301–1303): {formatMoney(gstr3b.ledgerReconciliation.ledgerItcTotal)}</div>
@@ -389,17 +395,21 @@ export default function GstReportsPage() {
                 </table>
               )}
               {analyticsSub === 'item' && (
+                <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Branch</th><th>SKU</th><th>Item</th><th className="text-right">Qty</th><th className="text-right">Gross</th><th className="text-right">Discount</th><th className="text-right">Taxable</th><th className="text-right">GST</th><th className="text-right">Net Sales</th></tr></thead>
                   <tbody>{analytics.item.map((r, i) => <tr key={i}><td>{r.branchName}</td><td>{r.sku}</td><td><strong>{r.productName}</strong></td><td className="text-right">{r.totalQty}</td><td className="text-right">{formatMoney(r.grossSales)}</td><td className="text-right">{formatMoney(r.discountAmount)}</td><td className="text-right">{formatMoney(r.taxableSales)}</td><td className="text-right">{formatMoney(r.gstAmount)}</td><td className="text-right"><strong>{formatMoney(r.netSales)}</strong></td></tr>)}</tbody>
                 </table>
+                </div>
               )}
               {analyticsSub === 'payment' && (
                 <>
+                  <div className="table-wrap">
                   <table className="data-table">
                     <thead><tr><th>Branch</th><th className="text-right">Cash</th><th className="text-right">UPI</th><th className="text-right">Card</th><th className="text-right">Bank</th><th className="text-right">Credit (AR)</th><th className="text-right">Other</th><th className="text-right">Total</th></tr></thead>
                     <tbody>{analytics.payment.map((r) => <tr key={r.branchName}><td><strong>{r.branchName}</strong></td><td className="text-right">{formatMoney(r.CASH)}</td><td className="text-right">{formatMoney(r.UPI)}</td><td className="text-right">{formatMoney(r.CARD)}</td><td className="text-right">{formatMoney(r.BANK_TRANSFER)}</td><td className="text-right">{formatMoney(r.CREDIT)}</td><td className="text-right">{formatMoney(r.OTHER)}</td><td className="text-right"><strong>{formatMoney(r.total)}</strong></td></tr>)}</tbody>
                   </table>
+                  </div>
                   <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {analytics.payment.map((r) => (
                       <div key={r.branchName} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 120px', gap: 10, alignItems: 'center', fontSize: '0.84rem' }}>

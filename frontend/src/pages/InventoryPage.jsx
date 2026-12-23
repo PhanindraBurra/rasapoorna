@@ -158,6 +158,7 @@ export default function InventoryPage() {
           <div className="split-2">
             <div className="card">
               <div className="card-header"><strong>Stock by Location</strong></div>
+              <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th>Location</th><th>Type</th><th className="text-right">SKUs</th><th className="text-right">Qty</th><th className="text-right">Value</th></tr></thead>
                 <tbody>
@@ -166,9 +167,11 @@ export default function InventoryPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
             <div className="card">
               <div className="card-header"><strong>Recent Stock Movements</strong></div>
+              <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th>Item</th><th>Location</th><th>Type</th><th className="text-right">Delta</th></tr></thead>
                 <tbody>
@@ -177,6 +180,7 @@ export default function InventoryPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -266,6 +270,7 @@ export default function InventoryPage() {
       {tab === 'opening' && (
         <div className="card">
           <div className="card-header"><strong>Opening Stock Documents</strong>{canAdjustStock && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setOpForm({ branch_id: locations[0] ? String(locations[0].id) : '', opening_date: new Date().toISOString().slice(0, 10), notes: '', post_immediately: true, items: [{ product_id: '', batch_number: '', quantity: '10', unit_cost: '0', best_before_date: '' }] }); setOpenModal(true); }}><Plus size={14} /> New Opening Stock</button>}</div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Doc #</th><th>Date</th><th>Location</th><th className="text-right">Items</th><th className="text-right">Value</th><th>Status</th><th>Journal</th><th className="text-right">Action</th></tr></thead>
             <tbody>
@@ -274,12 +279,14 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {tab === 'wastage' && (
         <div className="card">
           <div className="card-header"><strong>Wastage / Spoilage / Damaged</strong>{canManageInv && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setWForm({ branch_id: locations[0] ? String(locations[0].id) : '', adjustment_type: 'WASTAGE', reason: '', auto_approve: canAdjustStock, items: [{ product_id: '', quantity: '1' }] }); setWastageModal(true); }}><Plus size={14} /> Record Wastage</button>}</div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Ref #</th><th>Date</th><th>Location</th><th>Type</th><th>Reason</th><th className="text-right">Cost Impact</th><th>Status</th><th className="text-right">Action</th></tr></thead>
             <tbody>
@@ -288,12 +295,14 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {tab === 'counts' && (
         <div className="card">
           <div className="card-header"><strong>Physical Stock Counts & Adjustments</strong>{canManageInv && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setCForm({ branch_id: locations[0] ? String(locations[0].id) : '', reason: '', auto_approve: false, items: [{ product_id: '', physical_qty: '0' }] }); setCountModal(true); }}><Plus size={14} /> New Stock Count</button>}</div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Ref #</th><th>Date</th><th>Location</th><th>Reason</th><th className="text-right">Cost Impact</th><th>Status</th><th className="text-right">Action</th></tr></thead>
             <tbody>
@@ -302,12 +311,14 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {tab === 'low-stock' && (
         <div className="card">
           <div className="card-header"><strong><AlertTriangle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Low Stock Alerts</strong></div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Location</th><th>SKU</th><th>Product</th><th className="text-right">Available</th><th className="text-right">Reorder Level</th><th className="text-right">Suggested Order</th></tr></thead>
             <tbody>
@@ -316,6 +327,7 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -336,6 +348,7 @@ export default function InventoryPage() {
               <option value="90">Next 90 days</option>
             </select>
           </div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Product</th><th>Batch</th><th>Location</th><th className="text-right">Qty</th><th>Expiry</th><th className="text-right">Days Left</th><th className="text-right">Value at Risk</th><th>Bucket</th></tr></thead>
             <tbody>
@@ -344,6 +357,7 @@ export default function InventoryPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

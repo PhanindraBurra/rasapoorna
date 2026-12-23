@@ -150,6 +150,7 @@ export function ItemsTab({ categories, brands, uoms, canManage, pushToast, onIte
 
       <Modal isOpen={Boolean(batchesModal)} onClose={() => setBatchesModal(null)} title={`Batches — ${batchesModal?.item.productName || ''}`}>
         {batchesModal && (
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Batch</th><th>Location</th><th>Barcode</th><th className="text-right">Qty</th><th>Expiry</th></tr></thead>
             <tbody>
@@ -158,6 +159,7 @@ export function ItemsTab({ categories, brands, uoms, canManage, pushToast, onIte
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Modal>
     </div>
@@ -265,6 +267,7 @@ export function SuppliersTab({ canManage, pushToast, onSuppliersChanged }) {
               <div className="card card-body" style={{ padding: 12 }}><div className="stat-label">Total Purchased</div><strong className="money">{fmt(detailModal.supplier.totalPurchased)}</strong></div>
               <div className="card card-body" style={{ padding: 12 }}><div className="stat-label">Closing Payable</div><strong className="money" style={{ color: 'var(--danger-text)' }}>{fmt(detailModal.ledger.closingBalance)}</strong></div>
             </div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Date</th><th>Ref</th><th>Type</th><th className="text-right">Debit (Paid)</th><th className="text-right">Credit (Bill)</th><th className="text-right">Balance</th></tr></thead>
               <tbody>
@@ -273,6 +276,7 @@ export function SuppliersTab({ canManage, pushToast, onSuppliersChanged }) {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </Modal>

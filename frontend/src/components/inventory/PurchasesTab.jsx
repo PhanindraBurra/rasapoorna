@@ -187,6 +187,7 @@ export default function PurchasesTab({ suppliers, items, locations, canCreate, c
                 {detail.status !== 'CANCELLED' && detail.paidAmount === 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => doAction('Purchase cancelled.', () => purchasesService.cancel(detail.id, 'Cancelled by user'))}><XCircle size={14} /> Cancel</button>}
               </div>
             )}
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Item</th><th>Batch</th><th className="text-right">Ord / Rcv</th><th className="text-right">Rate</th><th className="text-right">GST</th><th className="text-right">Total</th></tr></thead>
               <tbody>
@@ -195,15 +196,18 @@ export default function PurchasesTab({ suppliers, items, locations, canCreate, c
                 ))}
               </tbody>
             </table>
+            </div>
             {journal && (
               <div className="alert alert-info" style={{ flexDirection: 'column', gap: 6 }}>
                 <strong>Accounting Journal: {journal.journal_number} ({journal.status})</strong>
+                <div className="table-wrap">
                 <table className="data-table" style={{ fontSize: '0.82rem' }}>
                   <thead><tr><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
                   <tbody>
                     {journal.lines.map((l) => <tr key={l.id}><td>{l.account_code} - {l.account_name}</td><td className="text-right money">{Number(l.debit_amount) ? fmt(l.debit_amount) : '—'}</td><td className="text-right money">{Number(l.credit_amount) ? fmt(l.credit_amount) : '—'}</td></tr>)}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>

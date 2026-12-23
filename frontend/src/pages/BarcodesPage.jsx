@@ -309,6 +309,7 @@ export default function BarcodesPage() {
           </div>
           <div className="card">
             <div className="card-header"><strong>Recent Print Requests</strong></div>
+            <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Barcode</th><th>Product</th><th>Batch</th><th>Layout</th><th className="text-right">Labels</th><th>Status</th><th>Requested At</th></tr></thead>
               <tbody>
@@ -325,6 +326,7 @@ export default function BarcodesPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -432,6 +434,7 @@ export default function BarcodesPage() {
       {tab === 'history' && (
         <div className={`card ${previewLabel ? 'no-print' : ''}`}>
           <div className="card-header"><strong>Print Request Audit Trail</strong><span className="user-cell-sub">Browser print requests are logged honestly as PRINT_REQUESTED</span></div>
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Time</th><th>Barcode</th><th>Product</th><th>Batch</th><th>Layout</th><th className="text-right">Copies</th><th>Start Pos</th><th>Status</th><th>Requested By</th></tr></thead>
             <tbody>
@@ -450,6 +453,7 @@ export default function BarcodesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -542,10 +546,12 @@ export default function BarcodesPage() {
       {/* Per-Barcode Print History */}
       <Modal isOpen={Boolean(historyModal)} onClose={() => setHistoryModal(null)} title={`Print History — ${historyModal?.barcode.barcodeValue || ''}`}>
         {historyModal && (
+          <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Time</th><th>Layout</th><th className="text-right">Copies</th><th>Status</th><th>User</th></tr></thead>
             <tbody>{historyModal.logs.length === 0 ? <tr><td colSpan={5} className="empty-state">No prints logged.</td></tr> : historyModal.logs.map((l) => <tr key={l.id}><td>{formatDateTime(l.requested_at)}</td><td>{l.print_layout}</td><td className="text-right">{l.copies}</td><td>{l.status}</td><td>{l.requested_by_name}</td></tr>)}</tbody>
           </table>
+          </div>
         )}
       </Modal>
     </AppLayout>
