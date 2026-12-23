@@ -1295,7 +1295,7 @@ async function cancelBill(id, reason, user, ipAddress) {
           `
           INSERT INTO stock_movements (branch_id, product_id, movement_type, quantity_delta, reference_type, reference_id, notes, created_by)
           VALUES ($1, $2, 'CANCEL_RESTORE', $3, 'SALES_INVOICE', $4, $5, $6)
-          ON CONFLICT (reference_type, reference_id, product_id, movement_type) DO NOTHING
+          ON CONFLICT (reference_type, reference_id, product_id, movement_type, (COALESCE(batch_id, 0))) DO NOTHING
           `,
           [inv.branch_id, item.product_id, item.quantity, billId, `Cancelled ${inv.invoice_number}`, user.id]
         );

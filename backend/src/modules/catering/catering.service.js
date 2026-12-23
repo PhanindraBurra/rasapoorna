@@ -1396,7 +1396,7 @@ async function generateFinalInvoice(bookingId, user) {
             `
             INSERT INTO stock_movements (branch_id, product_id, movement_type, quantity_delta, reference_type, reference_id, notes, created_by)
             VALUES ($1, $2, 'CATERING', $3, 'CATERING_BOOKING', $4, $5, $6)
-            ON CONFLICT (reference_type, reference_id, product_id, movement_type) DO NOTHING
+            ON CONFLICT (reference_type, reference_id, product_id, movement_type, (COALESCE(batch_id, 0))) DO NOTHING
             `,
             [bk.branch_id, item.product_id, -Number(item.quantity), bk.id, `Catering ${bk.booking_number}`, user.id]
           );
