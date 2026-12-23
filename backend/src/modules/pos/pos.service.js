@@ -114,50 +114,8 @@ async function listProducts({ branchId, search, categoryId, brandId, includeInac
 }
 
 async function getProductByBarcode(barcode, branchId) {
-  const clean = normalizeString(barcode);
-  if (!clean) throw new AppError(400, 'Barcode is required.');
-
-  const res = await query(
-    `
-    SELECT
-      p.id, p.product_code, p.barcode, p.product_name, p.unit,
-      p.selling_price, p.tax_percent, p.image_url, p.track_inventory, p.is_active,
-      p.category_id, pc.category_name, p.brand_id, br.brand_name,
-      COALESCE(bi.quantity_on_hand, 0) AS stock_qty
-    FROM products p
-    LEFT JOIN product_categories pc ON pc.id = p.category_id
-    LEFT JOIN brands br ON br.id = p.brand_id
-    LEFT JOIN branch_inventory bi ON bi.product_id = p.id AND bi.branch_id = $2
-    WHERE p.barcode = $1 OR LOWER(p.product_code) = LOWER($1)
-    LIMIT 1
-    `,
-    [clean, branchId || null]
-  );
-
-  if (res.rows.length === 0) {
-    throw new AppError(404, `No product found for barcode "${clean}".`);
-  }
-  const r = res.rows[0];
-  if (!r.is_active) {
-    throw new AppError(400, `Product "${r.product_name}" is inactive and cannot be sold.`);
-  }
-  return {
-    id: r.id,
-    productCode: r.product_code,
-    barcode: r.barcode,
-    productName: r.product_name,
-    unit: r.unit,
-    sellingPrice: Number(r.selling_price),
-    taxPercent: Number(r.tax_percent),
-    imageUrl: r.image_url,
-    trackInventory: r.track_inventory,
-    isActive: r.is_active,
-    categoryId: r.category_id,
-    categoryName: r.category_name,
-    brandId: r.brand_id,
-    brandName: r.brand_name,
-    stockQty: Number(r.stock_qty),
-  };
+  const { lookupBarcode } = require('../barcodes/barcodes.service');
+  return lookupBarcode(barcode, { branchId, forPos: true });
 }
 
 async function getCategories() {

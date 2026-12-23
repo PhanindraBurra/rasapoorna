@@ -10,6 +10,7 @@ import {
   Receipt,
   Package,
   ChefHat,
+  Barcode,
   Truck,
   BookOpen,
   FileSpreadsheet,
@@ -30,6 +31,7 @@ export default function AppLayout({ title, children }) {
   const canUseAccounting = hasPermission('accounting:view');
   const canUseInventory = hasPermission('inventory:view');
   const canUseProduction = hasPermission('production:view');
+  const canUseBarcodes = hasPermission('barcodes:view');
 
   const handleLogout = async () => {
     await logout();
@@ -134,6 +136,16 @@ export default function AppLayout({ title, children }) {
             >
               <ChefHat size={18} />
               <span>Production Kitchen</span>
+            </NavLink>
+          )}
+          {canUseBarcodes && (
+            <NavLink
+              to="/barcodes"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <Barcode size={18} />
+              <span>Barcode Labels</span>
             </NavLink>
           )}
           {canManageUsers && (

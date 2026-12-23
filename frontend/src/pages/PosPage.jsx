@@ -264,7 +264,11 @@ export default function PosPage() {
     if (!barcodeInput.trim()) return;
     try {
       const res = await posService.getProductByBarcode(barcodeInput.trim(), selectedBranchId);
-      addToCart(res.data.product);
+      const p = res.data.product;
+      addToCart(p);
+      if (p.batchNumber) {
+        pushToast(`Added ${p.productName} (Batch ${p.batchNumber}${p.bestBeforeDate ? `, BB ${p.bestBeforeDate.slice(0, 10)}` : ''})`);
+      }
       setBarcodeInput('');
     } catch (err) {
       pushToast(err.message || 'Product not found.', 'error');

@@ -9,6 +9,7 @@ import CateringPage from './pages/CateringPage';
 import AccountingPage from './pages/AccountingPage';
 import InventoryPage from './pages/InventoryPage';
 import ProductionPage from './pages/ProductionPage';
+import BarcodesPage from './pages/BarcodesPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 
 export default function App() {
@@ -70,6 +71,14 @@ export default function App() {
             element={
               <ProtectedRoute requiredPermission="production:view">
                 <ProductionPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/barcodes"
+            element={
+              <ProtectedRoute requiredPermission="barcodes:view">
+                <BarcodesPage />
               </ProtectedRoute>
             }
           />
