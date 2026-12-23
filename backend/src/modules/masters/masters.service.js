@@ -707,6 +707,10 @@ function mapVehicle(r) {
     driverName: r.driver_name,
     driverPhone: r.driver_phone,
     capacity: r.capacity,
+    capacityUnit: r.capacity_unit,
+    insuranceExpiryDate: r.insurance_expiry_date,
+    fitnessExpiryDate: r.fitness_expiry_date,
+    permitExpiryDate: r.permit_expiry_date,
     notes: r.notes,
     isActive: r.is_active,
     createdAt: r.created_at,
@@ -719,6 +723,28 @@ async function listVehicles(activeOnly = false) {
   return res.rows.map(mapVehicle);
 }
 
+async function getVehicleById(id) {
+  const vId = parsePositiveInt(id);
+  if (!vId) throw new AppError(400, 'Invalid vehicle ID.');
+  const res = await query('SELECT * FROM vehicles WHERE id = $1', [vId]);
+  if (res.rows.length === 0) throw new AppError(404, 'Vehicle not found.');
+  const tripsRes = await query(
+    `SELECT st.id, st.transfer_number, st.delivery_challan_number, st.dispatch_date,
+            st.odometer_start_km, st.odometer_end_km, st.status, st.driver_name_snapshot,
+            sb.branch_name AS source_name, db.branch_name AS destination_name
+     FROM stock_transfers st
+     JOIN branches sb ON sb.id = st.source_branch_id
+     JOIN branches db ON db.id = st.destination_branch_id
+     WHERE st.vehicle_id = $1
+     ORDER BY st.created_at DESC LIMIT 50`,
+    [vId]
+  );
+  return {
+    vehicle: mapVehicle(res.rows[0]),
+    trips: tripsRes.rows,
+  };
+}
+
 async function createVehicle(body, user, ipAddress) {
   const regNo = normalizeString(body.registration_no).toUpperCase().replace(/\s+/g, '');
   if (!regNo) throw new AppError(400, 'Vehicle registration number is required.');
@@ -726,8 +752,12 @@ async function createVehicle(body, user, ipAddress) {
   if (dup.rows.length > 0) throw new AppError(409, `Vehicle "${regNo}" already exists.`);
 
   const ins = await query(
-    `INSERT INTO vehicles (registration_no, vehicle_type, description, driver_name, driver_phone, capacity, notes, is_active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE) RETURNING *`,
+    `INSERT INTO vehicles (
+       registration_no, vehicle_type, description, driver_name, driver_phone,
+       capacity, capacity_unit, insurance_expiry_date, fitness_expiry_date, permit_expiry_date,
+       notes, is_active, created_by
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE,$12) RETURNING *`,
     [
       regNo,
       normalizeString(body.vehicle_type || 'VAN').toUpperCase(),
@@ -735,7 +765,12 @@ async function createVehicle(body, user, ipAddress) {
       normalizeString(body.driver_name) || null,
       normalizeString(body.driver_phone) || null,
       normalizeString(body.capacity) || null,
+      normalizeString(body.capacity_unit) || null,
+      normalizeString(body.insurance_expiry_date) || null,
+      normalizeString(body.fitness_expiry_date) || null,
+      normalizeString(body.permit_expiry_date) || null,
       normalizeString(body.notes) || null,
+      user.id,
     ]
   );
   await logActivity({
@@ -758,7 +793,11 @@ async function updateVehicle(id, body, user, ipAddress) {
   const regNo = body.registration_no !== undefined ? normalizeString(body.registration_no).toUpperCase().replace(/\s+/g, '') : cur.registration_no;
 
   const upd = await query(
-    `UPDATE vehicles SET registration_no=$1, vehicle_type=$2, description=$3, driver_name=$4, driver_phone=$5, capacity=$6, notes=$7 WHERE id=$8 RETURNING *`,
+    `UPDATE vehicles
+     SET registration_no=$1, vehicle_type=$2, description=$3, driver_name=$4, driver_phone=$5,
+         capacity=$6, capacity_unit=$7, insurance_expiry_date=$8, fitness_expiry_date=$9, permit_expiry_date=$10,
+         notes=$11
+     WHERE id=$12 RETURNING *`,
     [
       regNo,
       body.vehicle_type !== undefined ? normalizeString(body.vehicle_type).toUpperCase() : cur.vehicle_type,
@@ -766,6 +805,10 @@ async function updateVehicle(id, body, user, ipAddress) {
       body.driver_name !== undefined ? normalizeString(body.driver_name) || null : cur.driver_name,
       body.driver_phone !== undefined ? normalizeString(body.driver_phone) || null : cur.driver_phone,
       body.capacity !== undefined ? normalizeString(body.capacity) || null : cur.capacity,
+      body.capacity_unit !== undefined ? normalizeString(body.capacity_unit) || null : cur.capacity_unit,
+      body.insurance_expiry_date !== undefined ? normalizeString(body.insurance_expiry_date) || null : cur.insurance_expiry_date,
+      body.fitness_expiry_date !== undefined ? normalizeString(body.fitness_expiry_date) || null : cur.fitness_expiry_date,
+      body.permit_expiry_date !== undefined ? normalizeString(body.permit_expiry_date) || null : cur.permit_expiry_date,
       body.notes !== undefined ? normalizeString(body.notes) || null : cur.notes,
       vId,
     ]
@@ -815,6 +858,7 @@ module.exports = {
   getCompanyProfile,
   updateCompanyProfile,
   listVehicles,
+  getVehicleById,
   createVehicle,
   updateVehicle,
   setVehicleStatus,

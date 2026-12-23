@@ -32,6 +32,7 @@ export default function AppLayout({ title, children }) {
   const canUseInventory = hasPermission('inventory:view');
   const canUseProduction = hasPermission('production:view');
   const canUseBarcodes = hasPermission('barcodes:view');
+  const canUseTransfers = hasPermission('transfers:view');
 
   const handleLogout = async () => {
     await logout();
@@ -148,14 +149,20 @@ export default function AppLayout({ title, children }) {
               <span>Barcode Labels</span>
             </NavLink>
           )}
+          {canUseTransfers && (
+            <NavLink
+              to="/transfers"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <Truck size={18} />
+              <span>Stock Transfers</span>
+            </NavLink>
+          )}
           {canManageUsers && (
             <>
               <div className="sidebar-section-label" style={{ marginTop: 10 }}>
                 Upcoming Modules
-              </div>
-              <div className="nav-item nav-item-disabled">
-                <Truck size={18} />
-                <span>Stock Transfers</span>
               </div>
               <div className="nav-item nav-item-disabled">
                 <FileSpreadsheet size={18} />

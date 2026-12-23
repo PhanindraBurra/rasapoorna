@@ -109,6 +109,12 @@ vehiclesRouter.get('/', requirePermission('vehicles:view'), async (req, res, nex
     return sendSuccess(res, 200, 'Vehicles retrieved.', { vehicles });
   } catch (err) { return next(err); }
 });
+vehiclesRouter.get('/:id', requirePermission('vehicles:view'), async (req, res, next) => {
+  try {
+    const data = await mastersService.getVehicleById(req.params.id);
+    return sendSuccess(res, 200, 'Vehicle retrieved.', data);
+  } catch (err) { return next(err); }
+});
 vehiclesRouter.post('/', requirePermission('vehicles:manage'), async (req, res, next) => {
   try {
     const vehicle = await mastersService.createVehicle(req.body, req.user, req.ip);
