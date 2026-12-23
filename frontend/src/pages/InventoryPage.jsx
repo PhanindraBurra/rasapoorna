@@ -373,11 +373,25 @@ export default function InventoryPage() {
             <div className="field"><label className="field-label">Date</label><input type="date" className="input" value={opForm.opening_date} onChange={(e) => setOpForm((p) => ({ ...p, opening_date: e.target.value }))} /></div>
           </div>
           {opForm.items.map((it, idx) => (
-            <div key={idx} className="form-grid-4">
-              <select className="select" required value={it.product_id} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, product_id: e.target.value } : x) }))}><option value="">Item</option>{items.map((x) => <option key={x.id} value={x.id}>{x.productName}</option>)}</select>
-              <input className="input" placeholder="Batch #" value={it.batch_number} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, batch_number: e.target.value } : x) }))} />
-              <input type="number" min="0.001" step="0.001" className="input" placeholder="Qty" value={it.quantity} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, quantity: e.target.value } : x) }))} required />
-              <input type="number" min="0" step="0.01" className="input" placeholder="Unit Cost" value={it.unit_cost} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, unit_cost: e.target.value } : x) }))} />
+            <div key={idx} className="card card-body" style={{ padding: 12, background: 'var(--bg-subtle)' }}>
+              <div className="form-grid-2" style={{ gap: 10 }}>
+                <div className="field">
+                  <label className="field-label">Item *</label>
+                  <select className="select" required value={it.product_id} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, product_id: e.target.value } : x) }))}><option value="">Select Item</option>{items.map((x) => <option key={x.id} value={x.id}>{x.productName}</option>)}</select>
+                </div>
+                <div className="field">
+                  <label className="field-label">Batch #</label>
+                  <input className="input" placeholder="e.g. OPEN-001" value={it.batch_number} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, batch_number: e.target.value } : x) }))} />
+                </div>
+                <div className="field">
+                  <label className="field-label">Quantity *</label>
+                  <input type="number" min="0.001" step="0.001" className="input" placeholder="e.g. 10" value={it.quantity} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, quantity: e.target.value } : x) }))} required />
+                </div>
+                <div className="field">
+                  <label className="field-label">Unit Cost (₹)</label>
+                  <input type="number" min="0" step="0.01" className="input" placeholder="e.g. 580" value={it.unit_cost} onChange={(e) => setOpForm((p) => ({ ...p, items: p.items.map((x, i) => i === idx ? { ...x, unit_cost: e.target.value } : x) }))} />
+                </div>
+              </div>
             </div>
           ))}
         </form>

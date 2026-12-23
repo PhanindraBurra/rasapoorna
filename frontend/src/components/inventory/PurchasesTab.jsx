@@ -138,19 +138,50 @@ export default function PurchasesTab({ suppliers, items, locations, canCreate, c
           <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 10 }}>
             <strong style={{ fontSize: '0.88rem' }}>Line Items</strong>
             {form.items.map((it, idx) => (
-              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 0.7fr 0.8fr 0.7fr auto', gap: 6, marginTop: 8, alignItems: 'center' }}>
-                <select className="select" required value={it.product_id} onChange={(e) => {
-                  const chosen = items.find((x) => String(x.id) === e.target.value);
-                  setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, product_id: e.target.value, unit_price: chosen ? String(chosen.costPrice) : row.unit_price, gst_percent: chosen ? String(chosen.taxPercent) : row.gst_percent } : row) }));
-                }}>
-                  <option value="">Select Item</option>
-                  {items.map((x) => <option key={x.id} value={x.id}>{x.productName} ({x.unit})</option>)}
-                </select>
-                <input className="input" placeholder="Batch #" value={it.batch_number} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, batch_number: e.target.value } : row) }))} />
-                <input type="number" min="0.001" step="0.001" className="input" placeholder="Qty" value={it.ordered_qty} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, ordered_qty: e.target.value } : row) }))} required />
-                <input type="number" min="0" step="0.01" className="input" placeholder="Rate" value={it.unit_price} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, unit_price: e.target.value } : row) }))} required />
-                <input type="number" min="0" max="100" step="0.01" className="input" placeholder="GST%" value={it.gst_percent} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, gst_percent: e.target.value } : row) }))} />
-                <button type="button" className="btn btn-ghost btn-icon" disabled={form.items.length === 1} onClick={() => setForm((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}><Trash2 size={14} /></button>
+              <div key={idx} className="card card-body" style={{ padding: 12, marginTop: 8, background: 'var(--bg-subtle)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <strong style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Line Item #{idx + 1}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: 'var(--danger-text)', minHeight: 28, padding: '0 8px' }}
+                    disabled={form.items.length === 1}
+                    onClick={() => setForm((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
+                    title="Remove line item"
+                  >
+                    <Trash2 size={14} /> Remove
+                  </button>
+                </div>
+                <div className="form-grid-2" style={{ gap: 10 }}>
+                  <div className="field">
+                    <label className="field-label">Item / Raw Material *</label>
+                    <select className="select" required value={it.product_id} onChange={(e) => {
+                      const chosen = items.find((x) => String(x.id) === e.target.value);
+                      setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, product_id: e.target.value, unit_price: chosen ? String(chosen.costPrice) : row.unit_price, gst_percent: chosen ? String(chosen.taxPercent) : row.gst_percent } : row) }));
+                    }}>
+                      <option value="">Select Item</option>
+                      {items.map((x) => <option key={x.id} value={x.id}>{x.productName} ({x.unit})</option>)}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label className="field-label">Batch # (optional)</label>
+                    <input className="input" placeholder="e.g. GHEE-001" value={it.batch_number} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, batch_number: e.target.value } : row) }))} />
+                  </div>
+                </div>
+                <div className="form-grid-3" style={{ gap: 10, marginTop: 10 }}>
+                  <div className="field">
+                    <label className="field-label">Quantity *</label>
+                    <input type="number" min="0.001" step="0.001" className="input" placeholder="e.g. 10" value={it.ordered_qty} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, ordered_qty: e.target.value } : row) }))} required />
+                  </div>
+                  <div className="field">
+                    <label className="field-label">Unit Price (₹) *</label>
+                    <input type="number" min="0" step="0.01" className="input" placeholder="e.g. 580" value={it.unit_price} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, unit_price: e.target.value } : row) }))} required />
+                  </div>
+                  <div className="field">
+                    <label className="field-label">GST Rate (%)</label>
+                    <input type="number" min="0" max="100" step="0.01" className="input" placeholder="e.g. 12" value={it.gst_percent} onChange={(e) => setForm((p) => ({ ...p, items: p.items.map((row, i) => i === idx ? { ...row, gst_percent: e.target.value } : row) }))} />
+                  </div>
+                </div>
               </div>
             ))}
             <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => setForm((p) => ({ ...p, items: [...p.items, { product_id: '', batch_number: '', ordered_qty: '1', unit_price: '0', gst_percent: '5', discount_amount: '0', best_before_date: '' }] }))}><Plus size={14} /> Add Line</button>
