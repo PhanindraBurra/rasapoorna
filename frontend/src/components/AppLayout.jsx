@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -20,7 +20,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getInitials } from '../utils/validation';
+import { posService } from '../services/posService';
+import { getInitials, formatMoney } from '../utils/validation';
 import '../styles/dashboard-bi.css';
 
 export default function AppLayout({ title, children }) {
@@ -28,6 +29,62 @@ export default function AppLayout({ title, children }) {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState({ products: [], bills: [] });
+  const [searching, setSearching] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchWrapRef = useRef(null);
+
+  // Ctrl+K / Cmd+K focuses global quick search; Esc closes
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+      }
+    };
+    const onClickOut = (e) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClickOut);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClickOut);
+    };
+  }, []);
+
+  // Debounced live search across products & invoices
+  useEffect(() => {
+    const q = quickSearch.trim();
+    if (!q || q.length < 2) {
+      setSearchResults({ products: [], bills: [] });
+      setSearching(false);
+      return;
+    }
+    let active = true;
+    setSearching(true);
+    const t = setTimeout(() => {
+      Promise.all([
+        posService.listProducts({ search: q }).catch(() => ({ data: { products: [] } })),
+        posService.listBills({ search: q }).catch(() => ({ data: { bills: [] } })),
+      ])
+        .then(([pRes, bRes]) => {
+          if (!active) return;
+          setSearchResults({
+            products: (pRes.data?.products || []).slice(0, 5),
+            bills: (bRes.data?.bills || []).slice(0, 5),
+          });
+        })
+        .finally(() => { if (active) setSearching(false); });
+    }, 220);
+    return () => { active = false; clearTimeout(t); };
+  }, [quickSearch]);
 
   const canManageUsers = hasPermission('users:view');
   const canUsePos = hasPermission('pos:billing') || hasPermission('pos:view_all_branches');
@@ -209,26 +266,64 @@ export default function AppLayout({ title, children }) {
             <h1 className="topbar-title">{title}</h1>
           </div>
 
-          <form
-            className="topbar-search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (quickSearch.trim()) {
-                navigate('/pos');
-                setQuickSearch('');
-              }
-            }}
-          >
+          <div className="topbar-search" ref={searchWrapRef}>
             <Search size={15} />
             <input
+              ref={searchInputRef}
               type="text"
               className="topbar-search-input"
               placeholder="Search invoices, items, customers…"
               value={quickSearch}
-              onChange={(e) => setQuickSearch(e.target.value)}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => { setQuickSearch(e.target.value); setSearchOpen(true); }}
             />
             <span className="topbar-kbd">Ctrl+K</span>
-          </form>
+
+            {searchOpen && quickSearch.trim().length >= 2 && (
+              <div className="topbar-search-dropdown">
+                {searching ? (
+                  <div className="topbar-search-empty">Searching…</div>
+                ) : searchResults.products.length === 0 && searchResults.bills.length === 0 ? (
+                  <div className="topbar-search-empty">No matching products or invoices.</div>
+                ) : (
+                  <>
+                    {searchResults.products.length > 0 && (
+                      <div className="topbar-search-group">
+                        <div className="topbar-search-heading">Products</div>
+                        {searchResults.products.map((p) => (
+                          <button
+                            key={`p-${p.id}`}
+                            type="button"
+                            className="topbar-search-item"
+                            onClick={() => { setSearchOpen(false); setQuickSearch(''); navigate('/pos'); }}
+                          >
+                            <span><strong>{p.productName}</strong> <small>({p.productCode})</small></span>
+                            <span className="money">{formatMoney(p.sellingPrice)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {searchResults.bills.length > 0 && (
+                      <div className="topbar-search-group">
+                        <div className="topbar-search-heading">Invoices</div>
+                        {searchResults.bills.map((b) => (
+                          <button
+                            key={`b-${b.id}`}
+                            type="button"
+                            className="topbar-search-item"
+                            onClick={() => { setSearchOpen(false); setQuickSearch(''); navigate('/pos'); }}
+                          >
+                            <span><strong>{b.invoiceNumber}</strong> <small>· {b.customerName}</small></span>
+                            <span className="money">{formatMoney(b.grandTotal)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           <div className="topbar-right">
             {user?.branchName ? (

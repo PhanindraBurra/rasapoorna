@@ -43,7 +43,7 @@ describe('GST & Reports + Modules 1-4 Gap Closure End-to-End', () => {
     const cashierRole = (await query("SELECT id FROM roles WHERE role_name = 'POS_CASHIER'")).rows[0].id;
 
     tilakId = (await query("SELECT id FROM branches WHERE branch_code = 'TILAK_ROAD'")).rows[0].id;
-    counterId = (await query("SELECT id FROM pos_counters WHERE counter_code = 'TR-POS-1'")).rows[0].id;
+    counterId = (await query("SELECT id FROM pos_counters WHERE counter_code = 'TR-POS-2'")).rows[0].id;
     productId = (await query("SELECT id FROM products WHERE product_code = 'MK-SW-001'")).rows[0].id;
     walkInId = (await query('SELECT id FROM customers WHERE is_walk_in = TRUE LIMIT 1')).rows[0].id;
 

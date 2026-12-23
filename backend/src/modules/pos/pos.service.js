@@ -34,12 +34,20 @@ function resolveBranchAndCounter(user, bodyBranchId, bodyCounterId) {
   return { branchId: user.branchId, posCounterId: user.posCounterId };
 }
 
-async function listProducts({ branchId, search, categoryId, brandId, includeInactive = false }) {
+async function listProducts({ branchId, search, categoryId, brandId, includeInactive = false, user = null }) {
   const conds = [];
   const params = [];
 
   if (!includeInactive) {
     conds.push('p.is_active = TRUE');
+  }
+
+  // Strict brand lock for restricted POS counter logins
+  let effectiveBrandId = parsePositiveInt(brandId);
+  if (user && !canViewAllBranches(user) && user.posCounterId) {
+    const cRes = await query('SELECT brand_id FROM pos_counters WHERE id = $1', [user.posCounterId]);
+    const counterBrandId = cRes.rows[0]?.brand_id || null;
+    if (counterBrandId) effectiveBrandId = counterBrandId;
   }
 
   if (search) {
@@ -56,9 +64,8 @@ async function listProducts({ branchId, search, categoryId, brandId, includeInac
     conds.push(`p.category_id = $${params.length}`);
   }
 
-  const parsedBrand = parsePositiveInt(brandId);
-  if (parsedBrand) {
-    params.push(parsedBrand);
+  if (effectiveBrandId) {
+    params.push(effectiveBrandId);
     conds.push(`p.brand_id = $${params.length}`);
   }
 
@@ -942,6 +949,23 @@ async function createBill(user, body, ipAddress) {
       const prod = prodRes.rows[0];
       if (!prod.is_active) {
         throw new AppError(400, `Product "${prod.product_name}" is inactive and cannot be sold.`);
+      }
+
+      // Strict brand lock per counter for non-admin POS cashiers
+      if (!canViewAllBranches(user) && posCounterId) {
+        const cntBrandRes = await client.query(
+          `SELECT pc.counter_code, pc.brand_id, br.brand_name
+           FROM pos_counters pc LEFT JOIN brands br ON br.id = pc.brand_id
+           WHERE pc.id = $1`,
+          [posCounterId]
+        );
+        const cnt = cntBrandRes.rows[0];
+        if (cnt?.brand_id && Number(prod.brand_id) !== Number(cnt.brand_id)) {
+          throw new AppError(
+            403,
+            `Counter ${cnt.counter_code} is locked to brand "${cnt.brand_name}" and cannot bill "${prod.product_name}".`
+          );
+        }
       }
 
       // Lock and validate branch stock if tracked

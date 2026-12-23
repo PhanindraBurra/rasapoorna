@@ -37,6 +37,7 @@ async function listProducts(req, res, next) {
       search: req.query.search || req.query.q,
       categoryId: req.query.category_id,
       brandId: req.query.brand_id,
+      user: req.user,
     });
     return sendSuccess(res, 200, 'Products retrieved.', { products });
   } catch (err) {
