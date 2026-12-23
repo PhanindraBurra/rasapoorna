@@ -194,7 +194,18 @@ export default function BarcodesPage() {
       tag.textContent = printLayout === 'THERMAL_50X25'
         ? '@media print { @page { size: 50mm 25mm; margin: 0; } }'
         : '@media print { @page { size: A4 portrait; margin: 0; } }';
-      setTimeout(() => window.print(), 120);
+
+      document.body.classList.add('printing-barcodes');
+      const cleanup = () => {
+        document.body.classList.remove('printing-barcodes');
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      setTimeout(() => {
+        window.print();
+        // Safety fallback in case browser doesn't fire afterprint
+        setTimeout(cleanup, 1000);
+      }, 150);
       loadTab();
     } catch (err) {
       pushToast(err.message, 'error');
@@ -272,7 +283,7 @@ export default function BarcodesPage() {
       </div>
 
       {/* Quick Scanner Test Bar */}
-      <div className="card no-print" style={{ marginBottom: 16 }}>
+      <div className={`card ${previewLabel ? 'no-print' : ''}`} style={{ marginBottom: 16 }}>
         <form className="card-body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 12 }} onSubmit={handleLookup}>
           <Search size={16} />
           <input className="input" style={{ flex: 1, minWidth: 220 }} placeholder="Test barcode scanner lookup (batch or product barcode) + Enter" value={lookupInput} onChange={(e) => setLookupInput(e.target.value)} />
@@ -289,7 +300,7 @@ export default function BarcodesPage() {
       </div>
 
       {tab === 'dashboard' && dashboard && (
-        <div className="form-stack">
+        <div className={`form-stack ${previewLabel ? 'no-print' : ''}`}>
           <div className="stat-grid">
             <div className="card card-body"><div className="stat-label">Active Barcodes</div><div className="stat-value">{dashboard.totalActive}</div></div>
             <div className="card card-body"><div className="stat-label">Batch Barcodes</div><div className="stat-value">{dashboard.batchBarcodes}</div><div className="user-cell-sub">{dashboard.productBarcodes} product-level</div></div>
@@ -319,7 +330,7 @@ export default function BarcodesPage() {
       )}
 
       {tab === 'registry' && (
-        <div className="card">
+        <div className={`card ${previewLabel ? 'no-print' : ''}`}>
           <div className="card-header">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input className="input" style={{ width: 220 }} placeholder="Search item / SKU / batch / barcode" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -371,7 +382,7 @@ export default function BarcodesPage() {
       )}
 
       {tab === 'bulk' && (
-        <div className="card">
+        <div className={`card ${previewLabel ? 'no-print' : ''}`}>
           <div className="card-header">
             <strong>Available Inventory Batches (Select to Bulk Generate)</strong>
             {canPrint && (
@@ -419,7 +430,7 @@ export default function BarcodesPage() {
       )}
 
       {tab === 'history' && (
-        <div className="card">
+        <div className={`card ${previewLabel ? 'no-print' : ''}`}>
           <div className="card-header"><strong>Print Request Audit Trail</strong><span className="user-cell-sub">Browser print requests are logged honestly as PRINT_REQUESTED</span></div>
           <table className="data-table">
             <thead><tr><th>Time</th><th>Barcode</th><th>Product</th><th>Batch</th><th>Layout</th><th className="text-right">Copies</th><th>Start Pos</th><th>Status</th><th>Requested By</th></tr></thead>
@@ -487,16 +498,16 @@ export default function BarcodesPage() {
 
             {printLayout === 'THERMAL_50X25' ? (
               <div className="barcode-thermal-stack" style={{ overflowX: 'auto', padding: 8 }}>
-                {Array.from({ length: Math.max(1, Math.min(20, Number(printCopies) || 1)) }).map((_, i) => (
+                {Array.from({ length: Math.max(1, Math.min(500, Number(printCopies) || 1)) }).map((_, i) => (
                   <div key={i} className="barcode-thermal-label">
                     <LabelContent label={previewLabel} layout="THERMAL_50X25" />
                   </div>
                 ))}
               </div>
             ) : (
-              <div style={{ overflowX: 'auto', padding: 4 }}>
+              <div className="barcode-a4-preview-wrap">
                 {a4Pages.map((page, pIdx) => (
-                  <div key={pIdx} className="barcode-a4-sheet" style={{ transform: 'scale(0.68)', transformOrigin: 'top left', marginBottom: -90 }}>
+                  <div key={pIdx} className="barcode-a4-sheet">
                     {page.map((cell, cIdx) => (
                       <div key={cIdx} className={`barcode-label-card ${cell ? '' : 'empty'}`}>
                         {cell && <LabelContent label={cell} layout="A4_24" />}

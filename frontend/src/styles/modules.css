@@ -393,11 +393,33 @@
 .barcode-a4-sheet .lbl-name { font-size: 8.8pt; }
 .barcode-a4-sheet .lbl-meta { font-size: 6.5pt; }
 
+.barcode-a4-preview-wrap {
+  overflow-x: auto;
+  padding: 4px;
+}
+
+.barcode-a4-preview-wrap .barcode-a4-sheet {
+  transform: scale(0.68);
+  transform-origin: top left;
+  margin-bottom: -95mm;
+}
+
 @media print {
+  .barcode-a4-preview-wrap {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .barcode-a4-preview-wrap .barcode-a4-sheet {
+    transform: none !important;
+    margin: 0 !important;
+  }
   .barcode-a4-sheet {
     border: none;
     margin: 0;
     padding: 4mm;
+    width: 210mm;
+    min-height: 0;
+    grid-template-rows: repeat(8, 35.8mm);
   }
   .barcode-label-card.empty {
     border: none;
@@ -410,5 +432,35 @@
   .barcode-thermal-stack {
     gap: 0;
     align-items: flex-start;
+  }
+  /* When printing from Barcode Labels modal, hide the page content underneath and remove modal wrappers */
+  body.printing-barcodes .page-content > *:not(.modal-backdrop) {
+    display: none !important;
+  }
+  body.printing-barcodes .main-area,
+  body.printing-barcodes .page-content,
+  body.printing-barcodes .modal-body {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  body.printing-barcodes .modal-backdrop {
+    display: block !important;
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  body.printing-barcodes .modal-dialog {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: none !important;
+    width: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+  body.printing-barcodes .form-stack {
+    gap: 0 !important;
   }
 }
