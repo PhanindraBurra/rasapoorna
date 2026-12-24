@@ -464,35 +464,55 @@ export default function CateringPage() {
             <div className="field"><label className="field-label">Guests</label><input type="number" min="1" className="input" value={quotForm.guest_count} onChange={(e) => setQuotForm((p) => ({ ...p, guest_count: e.target.value }))} /></div>
           </div>
           <div className="field">
-            <label className="field-label">Items</label>
+            <label className="field-label">Items / Catering Packages</label>
             {quotForm.items.map((it, idx) => (
-              <div key={idx} className="form-grid-3" style={{ marginBottom: 8 }}>
-                <select className="select" value={it.product_id} onChange={(e) => {
-                  const pObj = products.find((p) => String(p.id) === e.target.value);
-                  setQuotForm((prev) => ({
-                    ...prev,
-                    items: prev.items.map((x, i) => i === idx ? {
-                      ...x, product_id: e.target.value,
-                      item_name: pObj ? pObj.productName : x.item_name,
-                      unit_price: pObj ? pObj.sellingPrice : x.unit_price,
-                      tax_percent: pObj ? pObj.taxPercent : x.tax_percent,
-                    } : x),
-                  }));
-                }}>
-                  <option value="">Custom Item</option>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.productName}</option>)}
-                </select>
-                <input className="input" placeholder="Item name" value={it.item_name} onChange={(e) => setQuotForm((prev) => ({ ...prev, items: prev.items.map((x, i) => i === idx ? { ...x, item_name: e.target.value } : x) }))} required />
-                <div style={{ display: 'flex', gap: 6 }}>
+              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.3fr 0.65fr 0.85fr', gap: 8, alignItems: 'end', marginBottom: 10 }}>
+                <div className="field">
+                  <label className="field-label" style={{ fontSize: '0.72rem' }}>Catalog Product</label>
+                  <select className="select" value={it.product_id} onChange={(e) => {
+                    const pObj = products.find((p) => String(p.id) === e.target.value);
+                    setQuotForm((prev) => ({
+                      ...prev,
+                      items: prev.items.map((x, i) => i === idx ? {
+                        ...x, product_id: e.target.value,
+                        item_name: pObj ? pObj.productName : x.item_name,
+                        unit_price: pObj ? pObj.sellingPrice : x.unit_price,
+                        tax_percent: pObj ? pObj.taxPercent : x.tax_percent,
+                      } : x),
+                    }));
+                  }}>
+                    <option value="">Custom Item</option>
+                    {products.map((p) => <option key={p.id} value={p.id}>{p.productName}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="field-label" style={{ fontSize: '0.72rem' }}>Item / Service Name *</label>
+                  <input className="input" placeholder="e.g. Buffet Package" value={it.item_name} onChange={(e) => setQuotForm((prev) => ({ ...prev, items: prev.items.map((x, i) => i === idx ? { ...x, item_name: e.target.value } : x) }))} required />
+                </div>
+                <div className="field">
+                  <label className="field-label" style={{ fontSize: '0.72rem' }}>Qty (Plates)</label>
                   <input type="number" min="1" className="input" placeholder="Qty" value={it.quantity} onChange={(e) => setQuotForm((prev) => ({ ...prev, items: prev.items.map((x, i) => i === idx ? { ...x, quantity: e.target.value } : x) }))} />
+                </div>
+                <div className="field">
+                  <label className="field-label" style={{ fontSize: '0.72rem' }}>Rate (₹)</label>
                   <input type="number" min="0" className="input" placeholder="Rate" value={it.unit_price} onChange={(e) => setQuotForm((prev) => ({ ...prev, items: prev.items.map((x, i) => i === idx ? { ...x, unit_price: e.target.value } : x) }))} />
                 </div>
               </div>
             ))}
-            <button type="button" className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }}
-              onClick={() => setQuotForm((p) => ({ ...p, items: [...p.items, { product_id: '', item_name: '', quantity: 1, unit_price: 0, tax_percent: 5 }] }))}>
-              <Plus size={14} /> Add Item
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className="btn btn-secondary btn-sm"
+                onClick={() => setQuotForm((p) => ({ ...p, items: [...p.items, { product_id: '', item_name: '', quantity: 1, unit_price: 0, tax_percent: 5 }] }))}>
+                <Plus size={14} /> Add Item
+              </button>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Est. Total (incl. GST &amp; charges): <strong className="money" style={{ color: 'var(--text-primary)' }}>{fmt(
+                  quotForm.items.reduce((s, it) => {
+                    const base = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
+                    return s + base + (base * (Number(it.tax_percent) || 0)) / 100;
+                  }, 0) + (Number(quotForm.delivery_charges) || 0) + (Number(quotForm.additional_charges) || 0)
+                )}</strong>
+              </span>
+            </div>
           </div>
           <div className="form-grid-2">
             <div className="field"><label className="field-label">Delivery Charges (₹)</label><input type="number" min="0" className="input" value={quotForm.delivery_charges} onChange={(e) => setQuotForm((p) => ({ ...p, delivery_charges: e.target.value }))} /></div>
