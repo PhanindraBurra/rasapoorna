@@ -10,7 +10,7 @@ const pool = new Pool({
   ssl: env.db.ssl,
   max: env.db.max,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: env.db.connectionTimeoutMillis,
 });
 
 pool.on('error', (err) => {

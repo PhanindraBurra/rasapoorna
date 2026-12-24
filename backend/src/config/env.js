@@ -52,6 +52,7 @@ const env = {
     password: process.env.DB_PASSWORD || '',
     ssl: toBool(process.env.DB_SSL, false) ? { rejectUnauthorized: false } : false,
     max: toInt(process.env.DB_POOL_MAX, 10),
+    connectionTimeoutMillis: toInt(process.env.DB_CONNECTION_TIMEOUT_MS, 20000),
   },
   auth: {
     jwtSecret: jwtSecret || 'dev-only-insecure-secret-change-in-env-file',
