@@ -86,15 +86,9 @@ export default function AppLayout({ title, children }) {
     return () => { active = false; clearTimeout(t); };
   }, [quickSearch]);
 
-  const canManageUsers = hasPermission('users:view');
-  const canUsePos = hasPermission('pos:billing') || hasPermission('pos:view_all_branches');
-  const canUseCatering = hasPermission('catering:view');
-  const canUseAccounting = hasPermission('accounting:view');
-  const canUseInventory = hasPermission('inventory:view');
-  const canUseProduction = hasPermission('production:view');
-  const canUseBarcodes = hasPermission('barcodes:view');
-  const canUseTransfers = hasPermission('transfers:view');
-  const canUseGst = hasPermission('gst:view');
+  const isAdmin =
+    ['SUPER_ADMIN', 'ADMIN'].includes(String(user?.role || user?.roleCode || '').toUpperCase()) ||
+    hasPermission('users:view');
 
   const handleLogout = async () => {
     await logout();
@@ -127,108 +121,66 @@ export default function AppLayout({ title, children }) {
         </div>
 
         <nav className="sidebar-nav">
-          <div className="sidebar-section-label">Core</div>
+          <div className="sidebar-section-label">Menu</div>
           <NavLink
             to="/dashboard"
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             onClick={() => setSidebarOpen(false)}
           >
-            <LayoutDashboard size={18} />
-            <span>Dashboard</span>
+            <LayoutDashboard size={19} />
+            <span>Home</span>
           </NavLink>
 
-          {canManageUsers && (
+          {isAdmin && (
             <NavLink
-              to="/users"
+              to="/stock"
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
-              <Users size={18} />
-              <span>User Management</span>
+              <ChefHat size={19} />
+              <span>Kitchen &amp; Stock</span>
             </NavLink>
           )}
 
-          <div className="sidebar-section-label" style={{ marginTop: 10 }}>
-            Operations
-          </div>
-          {canUsePos && (
-            <NavLink
-              to="/pos"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <Receipt size={18} />
-              <span>POS Billing</span>
-            </NavLink>
-          )}
-          {canUseCatering && (
-            <NavLink
-              to="/catering"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <UtensilsCrossed size={18} />
-              <span>Catering</span>
-            </NavLink>
-          )}
-          {canUseAccounting && (
-            <NavLink
-              to="/accounting"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <BookOpen size={18} />
-              <span>Accounting</span>
-            </NavLink>
-          )}
-          {canUseInventory && (
-            <NavLink
-              to="/inventory"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <Package size={18} />
-              <span>Inventory &amp; Purchases</span>
-            </NavLink>
-          )}
-          {canUseProduction && (
-            <NavLink
-              to="/production"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <ChefHat size={18} />
-              <span>Production Kitchen</span>
-            </NavLink>
-          )}
-          {canUseBarcodes && (
+          {isAdmin && (
             <NavLink
               to="/barcodes"
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
-              <Barcode size={18} />
-              <span>Barcode Labels</span>
+              <Barcode size={19} />
+              <span>Barcodes</span>
             </NavLink>
           )}
-          {canUseTransfers && (
+
+          <NavLink
+            to="/pos"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Receipt size={19} />
+            <span>Quick Bill</span>
+          </NavLink>
+
+          {isAdmin && (
             <NavLink
-              to="/transfers"
+              to="/catering"
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
-              <Truck size={18} />
-              <span>Stock Transfers</span>
+              <UtensilsCrossed size={19} />
+              <span>Catering</span>
             </NavLink>
           )}
-          {canUseGst && (
+
+          {isAdmin && (
             <NavLink
-              to="/gst-reports"
+              to="/staff"
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
-              <FileSpreadsheet size={18} />
-              <span>GST &amp; Reports</span>
+              <Users size={19} />
+              <span>Shops &amp; Staff</span>
             </NavLink>
           )}
         </nav>

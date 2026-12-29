@@ -23,6 +23,7 @@ const barcodesRoutes = require('./modules/barcodes/barcodes.routes');
 const { driversRouter, transfersRouter, reportsRouter } = require('./modules/transfers/transfers.routes');
 const gstRoutes = require('./modules/gst/gst.routes');
 const analyticsRoutes = require('./modules/analytics/analytics.routes');
+const simpleRoutes = require('./modules/simple/simple.routes');
 
 const app = express();
 
@@ -102,6 +103,7 @@ app.use('/api/stock-transfers', transfersRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/gst', gstRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/simple', simpleRoutes);
 
 // 404 & centralized error handler
 app.use(notFoundHandler);

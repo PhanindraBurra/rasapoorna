@@ -1,0 +1,295 @@
+/* Simple Mode — Extra clear, friendly, big-button styling matching white & blue theme */
+.sm-hero {
+  background: linear-gradient(125deg, #2477D4 0%, #1756A9 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 22px 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  box-shadow: 0 10px 28px rgba(23, 86, 169, 0.16);
+}
+.sm-hero h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.sm-hero p {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.sm-period-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sm-pill {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sm-pill:hover { background: rgba(255, 255, 255, 0.25); }
+.sm-pill.active {
+  background: #FFFFFF;
+  color: #1756A9;
+  border-color: #FFFFFF;
+}
+
+.sm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.sm-kpi {
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 2px 10px rgba(23, 43, 69, 0.04);
+}
+.sm-kpi-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sm-kpi-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.sm-kpi-value {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* Big 3 Action Buttons (Kitchen & Stock) */
+.sm-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.sm-big-action {
+  border: none;
+  border-radius: 16px;
+  padding: 20px 22px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(23, 43, 69, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.sm-big-action:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(23, 43, 69, 0.16); }
+.sm-big-action.buy { background: linear-gradient(135deg, #2477D4, #1756A9); }
+.sm-big-action.make { background: linear-gradient(135deg, #1E9E6E, #167652); }
+.sm-big-action.send { background: linear-gradient(135deg, #E38B1F, #C06E0C); }
+.sm-big-action-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sm-big-action strong { display: block; font-size: 1.12rem; font-weight: 700; }
+.sm-big-action span { display: block; font-size: 0.84rem; opacity: 0.9; margin-top: 2px; }
+
+/* Simple Table */
+.sm-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 10px rgba(23, 43, 69, 0.04);
+}
+.sm-card-head {
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--border-subtle, #EDF2F7);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sm-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sm-sub-table {
+  background: #F4F9FF;
+  padding: 12px 20px;
+}
+.sm-shop-row { cursor: pointer; transition: background 0.12s; }
+.sm-shop-row:hover { background: #F4F9FF; }
+.sm-num-big { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.96rem; }
+.sm-num-green { color: #167652; font-weight: 800; }
+.sm-num-blue { color: #1756A9; font-weight: 800; }
+.sm-num-orange { color: #B56506; font-weight: 800; }
+
+/* Quick Bill POS */
+.sm-pos-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.sm-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
+}
+.sm-pos-card {
+  background: #FFFFFF;
+  border: 2px solid var(--border-color);
+  border-radius: 14px;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 118px;
+  transition: all 0.12s ease;
+}
+.sm-pos-card:hover:not(:disabled) {
+  border-color: #2477D4;
+  background: #F4F9FF;
+  transform: translateY(-1px);
+}
+.sm-pos-card:disabled { opacity: 0.45; cursor: not-allowed; }
+.sm-pos-name { font-size: 1rem; font-weight: 700; color: var(--text-primary); line-height: 1.3; }
+.sm-pos-price { font-size: 1.25rem; font-weight: 800; color: #1756A9; font-variant-numeric: tabular-nums; }
+.sm-pos-left { font-size: 0.78rem; font-weight: 600; color: #167652; background: #E9F8F2; padding: 3px 8px; border-radius: 999px; }
+.sm-pos-left.out { color: #C0392B; background: #FDECEA; }
+
+.sm-pay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.sm-pay-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 14px 12px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity 0.15s;
+}
+.sm-pay-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sm-pay-btn.cash { background: #1E9E6E; }
+.sm-pay-btn.upi { background: #2477D4; }
+.sm-pay-btn.card { background: #334155; grid-column: 1 / -1; }
+
+/* Simple Barcode Labels */
+.sm-label-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.sm-label-card {
+  border: 1.5px solid #172B45;
+  border-radius: 8px;
+  padding: 12px 10px;
+  background: #FFFFFF;
+  text-align: center;
+  break-inside: avoid;
+}
+.sm-label-card .sm-lbl-item { font-size: 0.95rem; font-weight: 800; color: #111827; margin-bottom: 2px; }
+.sm-label-card .sm-lbl-meta { font-size: 0.78rem; color: #374151; font-weight: 600; margin-bottom: 6px; }
+.sm-label-card .sm-lbl-date { font-size: 0.7rem; color: #4B5563; margin-top: 4px; }
+
+.sm-activity-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #EDF2F7;
+  font-size: 0.9rem;
+}
+.sm-activity-item:last-child { border-bottom: none; }
+.sm-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.sm-dot.buy { background: #2477D4; }
+.sm-dot.make { background: #1E9E6E; }
+.sm-dot.send { background: #E38B1F; }
+.sm-dot.sale { background: #7C3AED; }
+
+@media (max-width: 1024px) {
+  .sm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sm-action-grid { grid-template-columns: 1fr; }
+  .sm-pos-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .sm-kpi-grid { grid-template-columns: 1fr; }
+  .sm-hero { padding: 16px 18px; }
+  .sm-hero h1 { font-size: 1.25rem; }
+}
+
+@media print {
+  .printing-simple-labels * { visibility: hidden !important; }
+  .printing-simple-labels .sm-print-area,
+  .printing-simple-labels .sm-print-area * { visibility: visible !important; }
+  .printing-simple-labels .sm-print-area {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    background: #FFFFFF !important;
+    padding: 8mm !important;
+    box-shadow: none !important;
+  }
+  .printing-simple-labels .sm-label-grid.thermal {
+    display: block !important;
+  }
+  .printing-simple-labels .sm-label-grid.thermal .sm-label-card {
+    width: 50mm !important;
+    height: 25mm !important;
+    padding: 1.5mm !important;
+    border: none !important;
+    page-break-after: always !important;
+    overflow: hidden !important;
+  }
+}
